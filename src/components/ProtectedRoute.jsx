@@ -12,7 +12,8 @@ export default function ProtectedRoute({ allowedRoles = [], children }) {
 
   const ok =
     allowedRoles.includes(role) ||
-    (allowedRoles.includes("pic_toko") && role.startsWith("pic_toko"));
+    allowedRoles.some(group => ["pic_toko", "spv_toko"].includes(group) &&
+      role.startsWith(group) && /^\d+$/.test(role.slice(group.length)));
 
   return ok ? children : <Navigate to="/dashboard" replace />;
 }

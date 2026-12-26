@@ -1,675 +1,1007 @@
-// src/pages/Dashboard.jsx
-import React, { useMemo, useState } from "react";
+import TOKO_LABELS, { salesPath } from "../data/TokoLabels";
+// src/pages/Dashboard.jsx — DASHBOARD PUSAT CILANGKAP PUSAT
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import * as XLSX from "xlsx";
 import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  PointElement,
-  LineElement,
-  Title,
-  ArcElement,
+  FaFileExcel,
+  FaFilter,
+  FaSearch,
+  FaStore,
+  FaExchangeAlt,
+  FaClipboardList,
+  FaMoneyBillWave,
+  FaBoxes,
+  FaClock,
+  FaHandHoldingUsd,
+} from "react-icons/fa";
+
+import * as XLSX from "xlsx";
+
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
   Tooltip,
-  Legend,
-} from "chart.js";
-import { Bar, Line, Pie, Doughnut } from "react-chartjs-2";
+  PieChart,
+  Pie,
+  Cell,
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  CartesianGrid,
+} from "recharts";
+import CardPenjualanToko from "../features/dashboad/CardPenjualanToko";
 
-/* ====== Data sources (folder data) ====== */
-import TOKO_LABELS, { ALL_TOKO_IDS } from "../data/TokoLabels";
-import { getStockIndex } from "../data/StockBarang";
-import { getBrandIndex } from "../data/MasterDataHargaPenjualan";
+import {
+  listenAllTransaksiCached,
+  selectPenjualanRows,
+} from "../services/FirebaseCache";
 
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  PointElement,
-  LineElement,
-  Title,
-  ArcElement,
-  Tooltip,
-  Legend
-);
+// 🔥 TAMBAHKAN DISINI
+const TOKO_LIST = Object.values(TOKO_LABELS);
 
-/* ==== Konstanta nama PUSAT (samakan dengan StockBarang) ==== */
-const CENTRAL_NAME = "PUSAT";
+export default function Dashboard() {
+  const navigate = useNavigate();
 
-/* ==== Utils ==== */
-const toNum = (v) => (isNaN(Number(v)) ? 0 : Number(v));
-function formatCurrency(n) {
-  try {
-    return new Intl.NumberFormat("id-ID", {
-      style: "currency",
-      currency: "IDR",
-      maximumFractionDigits: 0,
-    }).format(n || 0);
-  } catch {
-    return `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
-  }
-}
+  /* ================= STATE ================= */
+  const [dataTransaksi, setDataTransaksi] = useState([]);
+  const [filterType, setFilterType] = useState("semua");
+  const [filterValue, setFilterValue] = useState("");
+  const [filterToko, setFilterToko] = useState("semua");
+  const [filterSales, setFilterSales] = useState("semua");
+  const DEV = process.env.NODE_ENV === "development";
+  const [searchImei, setSearchImei] = useState("");
 
-// cari ID toko berdasarkan label pada TOKO_LABELS
-function getTokoIdByName(name) {
-  const entries = Object.entries(TOKO_LABELS || {});
-  const hit = entries.find(([, label]) => String(label) === String(name));
-  return hit ? Number(hit[0]) : null;
-}
+  const [transaksi, setTransaksi] = useState([]);
+  const [penjualanList, setPenjualanList] = useState([]);
 
-/* ==== Loader setoran dari localStorage (hasil impor Keuangan) ==== */
-// Mencoba beberapa key yang mungkin dipakai halaman Keuangan
-const FIN_KEYS_REKAP = ["finance:rekap", "FINANCE_REKAP", "finance_rekap"];
-const FIN_KEYS_DETAIL = ["finance:setoran", "FINANCE_SETORAN", "finance_detail"];
+  // =====================================
+  // GLOBAL REFUND CHECK
+  // =====================================
+  const isRefundTransaction = (trx = {}) => {
+    const invoice = String(trx?.invoice || trx?.NO_INVOICE || "")
+      .trim()
+      .toUpperCase();
 
-function safeParseJSON(str) {
-  try {
-    const obj = JSON.parse(str);
-    return obj;
-  } catch {
-    return null;
-  }
-}
+    return (
+      trx?.deleted === true ||
+      trx?.deletedFromPenjualan === true ||
+      trx?.refundProcessed === true ||
+      trx?.refundLocked === true ||
+      trx?.IS_REFUND === true ||
+      trx?.HIDE_FROM_PENJUALAN === true ||
+      trx?.HIDE_FROM_TABLE === true ||
+      String(trx?.STATUS || "").toUpperCase() === "REFUND" ||
+      String(trx?.STATUS || "").toUpperCase() === "REFUND_DELETED" ||
+      String(trx?.statusPembayaran || "").toUpperCase() === "REFUND" ||
+      String(trx?.PAYMENT_METODE || "").toUpperCase() === "REFUND" ||
+      invoice.startsWith("REF-")
+    );
+  };
 
-// Bentuk rekap ideal: {Tanggal:'YYYY-MM-DD', Toko:'CIRACAS', Kategori:'Cash|Kredit|...', Total:number}
-function loadFinanceRekapFromLS() {
-  // 1) Prioritas rekap
-  for (const k of FIN_KEYS_REKAP) {
-    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(k) : null;
-    const parsed = raw ? safeParseJSON(raw) : null;
-    if (Array.isArray(parsed) && parsed.length) return parsed;
-  }
-  // 2) Jika tidak ada, coba bentuk detail lalu agregasikan
-  for (const k of FIN_KEYS_DETAIL) {
-    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(k) : null;
-    const detail = raw ? safeParseJSON(raw) : null;
-    if (Array.isArray(detail) && detail.length) {
-      // Detail ideal: {Tanggal, Toko, Kategori, Jumlah}
-      const map = new Map();
-      for (const d of detail) {
-        const tgl = d?.Tanggal || d?.tanggal || "";
-        const toko = d?.Toko || d?.toko || "";
-        const kat = d?.Kategori || d?.kategori || "Cash";
-        const jml = toNum(d?.Jumlah ?? d?.jumlah);
-        const key = `${tgl}||${toko}||${kat}`;
-        map.set(key, (map.get(key) || 0) + jml);
+  const isValidPenjualan = (trx = {}) => {
+    const invoice = String(trx?.invoice || trx?.NO_INVOICE || "")
+      .trim()
+      .toUpperCase();
+
+    const status = String(
+      trx?.STATUS || trx?.status || trx?.statusPembayaran || ""
+    )
+      .trim()
+      .toUpperCase();
+
+    const metode = String(
+      trx?.PAYMENT_METODE || trx?.paymentMetode || trx?.paymentMetodeUser || ""
+    )
+      .trim()
+      .toUpperCase();
+
+    const toko = String(trx?.NAMA_TOKO || trx?.TOKO || trx?.toko || "")
+      .trim()
+      .toUpperCase();
+
+    const isRefund =
+      trx?.deleted === true ||
+      trx?.deletedFromPenjualan === true ||
+      trx?.refundProcessed === true ||
+      trx?.refundLocked === true ||
+      trx?.IS_REFUND === true ||
+      trx?.HIDE_FROM_PENJUALAN === true ||
+      trx?.HIDE_FROM_TABLE === true ||
+      status === "REFUND" ||
+      status === "REFUND_DELETED" ||
+      metode === "REFUND" ||
+      invoice.startsWith("REF-");
+
+    if (isRefund) return false;
+
+    if (metode === "PEMBELIAN") return false;
+    if (metode === "TRANSFER") return false;
+    if (status === "TRANSFER") return false;
+    if (status === "REJECT") return false;
+    if (status === "REJEK") return false;
+    if (status === "DITOLAK") return false;
+    if (status === "VOID") return false;
+
+    return true;
+  };
+
+  // ================== DASHBOARD PENJUALAN (SUMBER: TABLE PENJUALAN) ==================
+  // ================= DASHBOARD DARI DATA TRANSAKSI PENJUALAN =================
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  // Satu agregasi untuk seluruh KPI penjualan. Dengan begitu satu snapshot
+  // Firebase tidak dipindai ulang oleh setiap card dan komponen anak.
+  const dashboardSummary = useMemo(() => {
+    const now = new Date();
+    const todayLocal = now.toLocaleDateString("en-CA");
+    const currentMonth = now.getMonth();
+    const currentYear = now.getFullYear();
+    const invoiceHari = new Set();
+    const invoiceBulan = new Set();
+    const invoiceHariToko = new Set();
+    const invoiceBulanToko = new Set();
+    const invoicePiutang = new Set();
+    let totalNominalHariIni = 0;
+    let totalNominalBulanIni = 0;
+    let totalBarangTerjualBulanIni = 0;
+    const tokoMap = Object.fromEntries(
+      TOKO_LIST.map((toko) => [
+        toko,
+        {
+          toko,
+          omzetHariIni: 0,
+          omzetBulanIni: 0,
+          transaksiHariIni: 0,
+          transaksiBulanIni: 0,
+        },
+      ])
+    );
+
+    for (const trx of penjualanList) {
+      if (!isValidPenjualan(trx)) continue;
+
+      const invoice = String(
+        trx?.invoice || trx?.NO_INVOICE || trx?.noInvoice || ""
+      ).trim();
+      if (!invoice) continue;
+
+      const rawDate = trx?.tanggal || trx?.createdAt || trx?.TANGGAL_TRANSAKSI;
+      if (!rawDate) continue;
+      const date = new Date(rawDate);
+      if (Number.isNaN(date.getTime())) continue;
+
+      const tanggal = date.toLocaleDateString("en-CA");
+      const toko = String(trx?.toko || trx?.NAMA_TOKO || trx?.TOKO || "")
+        .trim()
+        .toUpperCase();
+      const total =
+        Number(trx?.payment?.grandTotal || 0) ||
+        Number(trx?.GRAND_TOTAL || 0) ||
+        (Array.isArray(trx?.items)
+          ? trx.items.reduce(
+              (sum, item) =>
+                sum + Number(item.qty || 0) * Number(item.hargaAktif || 0),
+              0
+            ) + Number(trx?.payment?.nominalMdr || 0)
+          : Number(trx?.TOTAL || 0));
+      const qty = Array.isArray(trx?.items)
+        ? trx.items.reduce((sum, item) => sum + Number(item.qty || 0), 0)
+        : Number(trx?.QTY || trx?.qty || 1);
+      const key = `${toko}|${invoice}`;
+
+      const isPiutang =
+        String(trx?.SYSTEM_PAYMENT || "").toUpperCase() === "PIUTANG" ||
+        String(trx?.systemPayment || "").toUpperCase() === "PIUTANG" ||
+        String(trx?.paymentMethod || "").toUpperCase() === "KREDIT" ||
+        String(trx?.PAYMENT_METODE || "").toUpperCase() === "KREDIT";
+      if (isPiutang) invoicePiutang.add(invoice);
+
+      if (tanggal === todayLocal) {
+        if (!invoiceHari.has(invoice)) {
+          invoiceHari.add(invoice);
+          totalNominalHariIni += total;
+        }
+        if (tokoMap[toko] && !invoiceHariToko.has(key)) {
+          invoiceHariToko.add(key);
+          tokoMap[toko].omzetHariIni += total;
+          tokoMap[toko].transaksiHariIni += 1;
+        }
       }
-      return Array.from(map.entries()).map(([key, total]) => {
-        const [Tanggal, Toko, Kategori] = key.split("||");
-        return { Tanggal, Toko, Kategori, Total: total };
+
+      if (
+        date.getMonth() === currentMonth &&
+        date.getFullYear() === currentYear
+      ) {
+        if (!invoiceBulan.has(invoice)) {
+          invoiceBulan.add(invoice);
+          totalNominalBulanIni += total;
+          totalBarangTerjualBulanIni += qty;
+        }
+        if (tokoMap[toko] && !invoiceBulanToko.has(key)) {
+          invoiceBulanToko.add(key);
+          tokoMap[toko].omzetBulanIni += total;
+          tokoMap[toko].transaksiBulanIni += qty;
+        }
+      }
+    }
+
+    const dataToko = Object.values(tokoMap).sort(
+      (a, b) => b.omzetBulanIni - a.omzetBulanIni
+    );
+
+    return {
+      totalTransaksiHariIni: invoiceHari.size,
+      totalNominalHariIni,
+      totalNominalBulanIni,
+      totalBarangTerjualBulanIni,
+      totalPiutangAktif: invoicePiutang.size,
+      dataToko,
+    };
+  }, [penjualanList]);
+
+  /* ================= LISTENER ================= */
+
+
+
+  // =======================================================
+  // LISTEN SEMUA TRANSAKSI (UNTUK OMZET, PIUTANG, DLL)
+  // =======================================================
+  useEffect(() => {
+    const unsub = listenAllTransaksiCached((listRaw = []) => {
+      setTransaksi(Array.isArray(listRaw) ? listRaw : []);
+      setPenjualanList(selectPenjualanRows(listRaw));
+      const formatted = (listRaw || []).map((r) => ({
+        ...r,
+        id: r.id,
+        TANGGAL_TRANSAKSI: r.TANGGAL_TRANSAKSI || r.TANGGAL || "",
+        NO_INVOICE: r.NO_INVOICE || "",
+        NAMA_USER: r.NAMA_USER || "",
+        NO_HP_USER: r.NO_HP_USER || "",
+        NAMA_PIC_TOKO: r.NAMA_PIC_TOKO || "",
+        NAMA_SALES: r.NAMA_SALES || "",
+        TITIPAN_REFERENSI: r.TITIPAN_REFERENSI || "",
+        NAMA_TOKO: String(r.NAMA_TOKO || r.TOKO || ""),
+        TOKO: String(r.NAMA_TOKO || r.TOKO || ""),
+        NAMA_BRAND: r.NAMA_BRAND || r.BRAND || "",
+        NAMA_BARANG: r.NAMA_BARANG || r.BARANG || "",
+        QTY: Number(r.QTY || 0),
+        NOMOR_UNIK: r.NOMOR_UNIK || r.IMEI || r.NO_DINAMO || r.NO_RANGKA || "",
+        IMEI: r.IMEI || "",
+        NO_DINAMO: r.NO_DINAMO || "",
+        NO_RANGKA: r.NO_RANGKA || "",
+        KATEGORI_HARGA: r.KATEGORI_HARGA || "",
+        HARGA_UNIT: Number(r.HARGA_UNIT || r.HARGA || 0),
+        PAYMENT_METODE: r.PAYMENT_METODE || "",
+        SYSTEM_PAYMENT: r.SYSTEM_PAYMENT || "",
+        MDR: Number(r.MDR || 0),
+        POTONGAN_MDR: Number(r.POTONGAN_MDR || 0),
+        NO_ORDER_KONTRAK: r.NO_ORDER_KONTRAK || "",
+        TENOR: r.TENOR || "",
+        DP_USER_MERCHANT: Number(r.DP_USER_MERCHANT || 0),
+        DP_USER_TOKO: Number(r.DP_USER_TOKO || 0),
+        REQUEST_DP_TALANGAN: Number(r.REQUEST_DP_TALANGAN || 0),
+        KETERANGAN: r.KETERANGAN || "",
+        STATUS: r.STATUS || "Pending",
+        TOTAL:
+          Number(r.TOTAL) ||
+          Number(r.QTY || 0) * Number(r.HARGA_UNIT || r.HARGA || 0),
+      }));
+
+      setDataTransaksi(formatted);
+
+    });
+
+    return () => unsub && unsub();
+  }, []);
+
+  // ==========================
+  // STOCK BY TOKO (SINGLE SOURCE OF TRUTH)
+  // ==========================
+  const stokByToko = useMemo(() => {
+    const map = {};
+
+    transaksi.forEach((t) => {
+      if (t.STATUS !== "Approved") return;
+
+      const toko = t.NAMA_TOKO;
+      if (!map[toko]) map[toko] = {};
+
+      const key = t.IMEI || t.SKU || t.NAMA_BARANG;
+      const qty = t.IMEI ? 1 : Number(t.QTY || 0);
+
+      if (!map[toko][key]) map[toko][key] = 0;
+
+      if (["PEMBELIAN", "TRANSFER_MASUK"].includes(t.PAYMENT_METODE)) {
+        map[toko][key] += qty;
+      }
+
+      if (["PENJUALAN", "TRANSFER_KELUAR"].includes(t.PAYMENT_METODE)) {
+        map[toko][key] -= qty;
+      }
+    });
+
+    return map;
+  }, [transaksi]);
+
+  // =======================================================
+  // FILTERING (UNTUK CHART & INFO)
+  // =======================================================
+  const filteredData = useMemo(() => {
+    let f = dataTransaksi;
+
+    if (filterToko !== "semua") {
+      f = f.filter((r) => (r.NAMA_TOKO || r.TOKO) === filterToko);
+    }
+    if (filterSales !== "semua") {
+      f = f.filter((r) => r.NAMA_SALES === filterSales);
+    }
+
+    if (filterType !== "semua" && filterValue) {
+      const val = new Date(filterValue);
+      f = f.filter((r) => {
+        const d = new Date(r.TANGGAL_TRANSAKSI);
+        if (isNaN(d.getTime())) return false;
+
+        if (filterType === "hari") {
+          return (
+            d.toISOString().slice(0, 10) === val.toISOString().slice(0, 10)
+          );
+        }
+        if (filterType === "bulan") {
+          return (
+            d.getFullYear() === val.getFullYear() &&
+            d.getMonth() === val.getMonth()
+          );
+        }
+        if (filterType === "tahun") {
+          return d.getFullYear() === val.getFullYear();
+        }
+        return true;
       });
     }
+
+    return f;
+  }, [dataTransaksi, filterType, filterValue, filterToko, filterSales]);
+  if (DEV) {
+    console.log("SALES REPORT TOTAL =", filteredData.length);
   }
-  return []; // default kosong
-}
+  if (DEV) {
+    console.log("DASHBOARD TOTAL =", dashboardSummary.totalTransaksiHariIni);
+  }
+  if (DEV) {
+    console.log("DASHBOARD TRANSAKSI =", dashboardSummary.totalTransaksiHariIni);
+  }
+  const dataHariIni = useMemo(() => {
+    return filteredData.filter(
+      (x) =>
+        x.TANGGAL_TRANSAKSI && x.TANGGAL_TRANSAKSI.slice(0, 10) === todayStr
+    );
+  }, [filteredData, todayStr]);
 
-export default function Dashboard({ user }) {
-  const navigate = useNavigate();
-  const [showWhatsAppDropdown, setShowWhatsAppDropdown] = useState(false);
+  // =======================================================
+  // METRIK DASHBOARD PUSAT
+  // =======================================================
+  const totalOmzet = useMemo(() => {
+    return filteredData
+      .filter((x) => x.STATUS === "Approved")
+      .reduce((a, b) => a + Number(b.TOTAL || 0), 0);
+  }, [filteredData]);
 
-  const picContacts = [
-    { name: "PIC Toko 1", phone: "6282211174447" },
-    { name: "PIC Toko 2", phone: "6281234567891" },
-    { name: "PIC Toko 3", phone: "6281234567892" },
-    { name: "PIC Toko 4", phone: "6281234567893" },
-    { name: "PIC Toko 5", phone: "6281234567894" },
-    { name: "PIC Toko 6", phone: "6281234567895" },
-    { name: "PIC Toko 7", phone: "6281234567896" },
-    { name: "PIC Toko 8", phone: "6281234567897" },
-    { name: "PIC Toko 9", phone: "6281234567898" },
-    { name: "PIC Toko 10", phone: "6281234567899" },
+  const totalStockSemuaToko = useMemo(() => {
+    return Object.values(stokByToko || {}).reduce((sum, tokoData) => {
+      return (
+        sum +
+        Object.values(tokoData || {}).reduce((s, v) => s + Number(v || 0), 0)
+      );
+    }, 0);
+  }, [stokByToko]);
+
+  const totalPenjualan = useMemo(() => {
+    return filteredData.filter((x) => x.STATUS === "Approved").length;
+  }, [filteredData]);
+
+  const totalPending = useMemo(() => {
+    return filteredData.filter((x) => x.STATUS === "Pending").length;
+  }, [filteredData]);
+
+  const totalPiutang = useMemo(() => {
+    return filteredData
+      .filter((x) => x.SYSTEM_PAYMENT === "PIUTANG" && x.STATUS === "Approved")
+      .reduce((a, b) => a + Number(b.TOTAL || 0), 0);
+  }, [filteredData]);
+
+  // =======================================================
+  // DATA UNTUK CHART
+  // =======================================================
+  const COLORS = [
+    "#2563EB",
+    "#10B981",
+    "#F59E0B",
+    "#EF4444",
+    "#8B5CF6",
+    "#14B8A6",
+    "#F97316",
+    "#3B82F6",
   ];
 
-  const handleWhatsAppClick = (phoneNumber) => {
-    window.open(`https://wa.me/${phoneNumber}`, "_blank");
-  };
-
-  /* ================== Daftar toko (pusat + semua toko id) ================== */
-  const STORES = useMemo(() => {
-    const list = [
-      { isCentral: true, tokoName: CENTRAL_NAME, id: null },
-      ...(ALL_TOKO_IDS || []).map((id) => ({
-        isCentral: false,
-        id,
-        tokoName: TOKO_LABELS?.[id],
-      })),
-    ];
-    return list.filter((x) => x.tokoName);
+  const registeredTokoSet = useMemo(() => {
+    return new Set(TOKO_LIST.map((t) => t.toUpperCase().trim()));
   }, []);
 
-  /* ================== Rekap stok per toko ================== */
-  const storeSummaries = useMemo(() => {
-    return STORES.map((s) => {
-      const idx = getStockIndex(s.tokoName) || {};
-      const hp = (idx.handphone || []).length;
-      const molis = (idx.motor_listrik || []).length;
-      const acc = (idx.accessories || []).length;
-      const total = hp + molis + acc;
-      return { ...s, hp, molis, acc, total };
+  const omzetPerToko = useMemo(() => {
+    const map = {};
+
+    filteredData.forEach((x) => {
+      let tokoRaw = x.NAMA_TOKO ?? x.TOKO;
+
+      // 🔥 FORCE STRING + SAFETY
+      if (typeof tokoRaw !== "string") {
+        if (tokoRaw === null || tokoRaw === undefined) return;
+        tokoRaw = String(tokoRaw);
+      }
+
+      const toko = tokoRaw.toUpperCase().trim();
+
+      // 🔥 FILTER TOKO RESMI SAJA
+      if (!registeredTokoSet.has(toko)) return;
+
+      map[toko] = (map[toko] || 0) + Number(x.TOTAL || 0);
     });
-  }, [STORES]);
 
-  const totalHP = useMemo(
-    () => storeSummaries.reduce((a, r) => a + toNum(r.hp), 0),
-    [storeSummaries]
-  );
-  const totalMolis = useMemo(
-    () => storeSummaries.reduce((a, r) => a + toNum(r.molis), 0),
-    [storeSummaries]
-  );
-  const totalAcc = useMemo(
-    () => storeSummaries.reduce((a, r) => a + toNum(r.acc), 0),
-    [storeSummaries]
-  );
-  const totalUnit = totalHP + totalMolis + totalAcc;
-
-  /* ================== Katalog (varian) ================== */
-  const brandIndex = useMemo(() => getBrandIndex() || [], []);
-  const totalVarianKatalog = useMemo(() => {
-    try {
-      return brandIndex.reduce((sum, b) => sum + (b?.products?.length || 0), 0);
-    } catch {
-      return 0;
-    }
-  }, [brandIndex]);
-
-  /* ================== Kartu ringkas stok/katalog ================== */
-  const cards = [
-    {
-      title: `Stok Handphone : ${totalHP} unit`,
-      color: "bg-blue-600",
-      description: "Lihat stok & mutasi handphone (pusat)",
-      route: "/stock-handphone-pusat",
-    },
-    {
-      title: `Stok Motor Listrik : ${totalMolis} unit`,
-      color: "bg-emerald-600",
-      description: "Lihat stok & mutasi motor listrik (pusat)",
-      route: "/stock-motor-listrik-pusat",
-    },
-    {
-      title: `Stok Accessories : ${totalAcc} item`,
-      color: "bg-amber-500",
-      description: "Lihat stok & mutasi accessories (pusat)",
-      route: "/stock-accessories-pusat",
-    },
-    {
-      title: `Varian Katalog : ${totalVarianKatalog} tipe`,
-      color: "bg-fuchsia-600",
-      description: "Katalog master harga & varian",
-      route: "/data-management",
-    },
-  ];
-
-  /* ================== GRAFIK stok ================== */
-
-  // 1) Bar: stok per toko per kategori
-  const barData = useMemo(() => {
-    const labels = storeSummaries.map((s) => s.tokoName);
-    return {
-      labels,
-      datasets: [
-        {
-          label: "Handphone",
-          data: storeSummaries.map((s) => s.hp),
-          backgroundColor: "rgba(59, 130, 246, 0.6)",
-          borderColor: "rgba(59, 130, 246, 1)",
-          borderWidth: 1,
-        },
-        {
-          label: "Motor Listrik",
-          data: storeSummaries.map((s) => s.molis),
-          backgroundColor: "rgba(16, 185, 129, 0.6)",
-          borderColor: "rgba(16, 185, 129, 1)",
-          borderWidth: 1,
-        },
-        {
-          label: "Accessories",
-          data: storeSummaries.map((s) => s.acc),
-          backgroundColor: "rgba(245, 158, 11, 0.6)",
-          borderColor: "rgba(245, 158, 11, 1)",
-          borderWidth: 1,
-        },
-      ],
-    };
-  }, [storeSummaries]);
-
-  // 2) Doughnut: komposisi kategori global
-  const doughnutData = useMemo(
-    () => ({
-      labels: ["Handphone", "Motor Listrik", "Accessories"],
-      datasets: [
-        {
-          data: [totalHP, totalMolis, totalAcc],
-          backgroundColor: [
-            "rgba(59, 130, 246, 0.6)",
-            "rgba(16, 185, 129, 0.6)",
-            "rgba(245, 158, 11, 0.6)",
-          ],
-          hoverBackgroundColor: [
-            "rgba(59, 130, 246, 1)",
-            "rgba(16, 185, 129, 1)",
-            "rgba(245, 158, 11, 1)",
-          ],
-        },
-      ],
-    }),
-    [totalHP, totalMolis, totalAcc]
-  );
-
-  // 3) Pie: share stok antar toko
-  const pieData = useMemo(() => {
-    const labels = storeSummaries.map((s) => s.tokoName);
-    const data = storeSummaries.map((s) => s.total);
-    const base = [
-      "rgba(99,102,241,0.6)",
-      "rgba(244,63,94,0.6)",
-      "rgba(34,197,94,0.6)",
-      "rgba(14,165,233,0.6)",
-      "rgba(234,179,8,0.6)",
-      "rgba(168,85,247,0.6)",
-      "rgba(251,146,60,0.6)",
-      "rgba(20,184,166,0.6)",
-      "rgba(244,114,182,0.6)",
-      "rgba(107,114,128,0.6)",
-      "rgba(2,132,199,0.6)",
-      "rgba(22,163,74,0.6)",
-    ];
-    const bg = labels.map((_, i) => base[i % base.length]);
-    const hover = bg.map((c) => c.replace("0.6", "1"));
-    return {
-      labels,
-      datasets: [{ data, backgroundColor: bg, hoverBackgroundColor: hover }],
-    };
-  }, [storeSummaries]);
-
-  // 4) Line: jumlah varian/produk per brand (dari katalog)
-  const lineData = useMemo(() => {
-    const labels = brandIndex.map((b) => b.brand);
-    const values = brandIndex.map((b) => b?.products?.length || 0);
-    return {
-      labels,
-      datasets: [
-        {
-          label: "Jumlah Varian per Brand",
-          data: values,
-          borderColor: "rgba(99, 102, 241, 1)",
-          backgroundColor: "rgba(99, 102, 241, 0.15)",
-          fill: true,
-          tension: 0.25,
-          pointRadius: 3,
-        },
-      ],
-    };
-  }, [brandIndex]);
-
-  /* ==== opsi chart modern & ringkas ==== */
-  const commonOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    interaction: { mode: "index", intersect: false },
-    plugins: {
-      legend: {
-        position: "top",
-        labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true },
-      },
-      tooltip: {
-        backgroundColor: "rgba(15,23,42,0.9)",
-        titleColor: "#fff",
-        bodyColor: "#e5e7eb",
-        borderWidth: 0,
-        padding: 12,
-        displayColors: true,
-        callbacks: {
-          label: (ctx) => {
-            const v = ctx.parsed?.y ?? ctx.parsed ?? 0;
-            return ` ${ctx.dataset.label}: ${v.toLocaleString("id-ID")}`;
-          },
-        },
-      },
-    },
-    scales: {
-      x: {
-        grid: { color: "rgba(148,163,184,0.15)" },
-        ticks: { color: "#475569" },
-      },
-      y: {
-        beginAtZero: true,
-        grid: { color: "rgba(148,163,184,0.15)" },
-        ticks: { stepSize: 1, precision: 0, color: "#475569" },
-      },
-    },
-  };
-
-  /* ================== Export Rekap Stok ================== */
-  const handleExportRekapStok = () => {
-    const sheet = storeSummaries.map((s) => ({
-      TOKO: s.tokoName,
-      HANDPHONE: s.hp,
-      MOTOR_LISTRIK: s.molis,
-      ACCESSORIES: s.acc,
-      TOTAL_UNIT: s.total,
+    return Object.entries(map).map(([toko, omzet]) => ({
+      toko,
+      omzet,
     }));
-    const ws = XLSX.utils.json_to_sheet(sheet);
+  }, [filteredData, registeredTokoSet]);
+
+  const omzetPerSales = useMemo(() => {
+    const map = {};
+    filteredData.forEach((x) => {
+      const s = x.NAMA_SALES || "Tidak diketahui";
+      map[s] = (map[s] || 0) + Number(x.TOTAL || 0);
+    });
+    return Object.entries(map).map(([sales, omzet]) => ({ sales, omzet }));
+  }, [filteredData]);
+
+  const omzetPerHari = useMemo(() => {
+    const map = {};
+    filteredData.forEach((x) => {
+      if (!x.TANGGAL_TRANSAKSI) return;
+      const tgl = new Date(x.TANGGAL_TRANSAKSI).toISOString().slice(0, 10);
+      map[tgl] = (map[tgl] || 0) + Number(x.TOTAL || 0);
+    });
+    return Object.entries(map)
+      .map(([tanggal, omzet]) => ({ tanggal, omzet }))
+      .sort((a, b) => new Date(a.tanggal) - new Date(b.tanggal));
+  }, [filteredData]);
+
+  const omzetPerBulan = useMemo(() => {
+    const map = {};
+    filteredData.forEach((x) => {
+      if (!x.TANGGAL_TRANSAKSI) return;
+      const d = new Date(x.TANGGAL_TRANSAKSI);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
+        2,
+        "0"
+      )}`;
+      map[key] = (map[key] || 0) + Number(x.TOTAL || 0);
+    });
+    return Object.entries(map)
+      .map(([bulan, omzet]) => ({ bulan, omzet }))
+      .sort((a, b) => new Date(a.bulan) - new Date(b.bulan));
+  }, [filteredData]);
+
+  // =======================================================
+  // EXPORT EXCEL (TANPA TABLE)
+  // =======================================================
+  const exportExcel = () => {
+    const ws = XLSX.utils.json_to_sheet(filteredData);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Rekap Stok");
-    const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-    XLSX.writeFile(wb, `Rekap_Stok_${ymd}.xlsx`);
+    XLSX.utils.book_append_sheet(wb, ws, "Dashboard_Pusat");
+    XLSX.writeFile(wb, "Dashboard_Pusat.xlsx");
   };
 
-  /* ================== Setoran Keuangan (bulan ini) ================== */
-  const { setoranCards, grandTotalBulanIni } = useMemo(() => {
-    const now = new Date();
-    const ymKey = `${now.getFullYear()}-${String(
-      now.getMonth() + 1
-    ).padStart(2, "0")}`;
-    const rekap = loadFinanceRekapFromLS(); // array
+  const TOKO_AKTIF = "CILANGKAP PUSAT";
 
-    // Filter bulan ini
-    const bulanIni = rekap.filter((r) => {
-      const tg = String(r?.Tanggal || "").slice(0, 7);
-      return tg === ymKey;
+  /* ============================
+      🔥 PENJUALAN CEPAT IMEI
+  ============================ */
+  const handleSearchImei = () => {
+    const imei = searchImei.trim();
+    if (!imei) return alert("Masukan IMEI");
+
+    // 1. Cari IMEI
+    const imeiFound = transaksi.find((t) => {
+      const metode = String(t.PAYMENT_METODE || "").toUpperCase();
+      const status = String(t.STATUS || "").toUpperCase();
+
+      return (
+        String(t.IMEI || "")
+          .trim()
+          .toUpperCase() === imei.toUpperCase() &&
+        (metode.includes("PEMBELIAN") || metode.includes("TRANSFER")) &&
+        status === "APPROVED"
+      );
     });
 
-    // Agregasi per toko
-    const map = new Map(); // toko -> total
-    for (const r of bulanIni) {
-      const toko = r?.Toko || "";
-      const total = toNum(r?.Total);
-      map.set(toko, (map.get(toko) || 0) + total);
+    if (!imeiFound) {
+      alert(`IMEI ${imei} tidak ditemukan`);
+      return;
     }
 
-    // Bangun kartu untuk semua toko (termasuk 0 jika belum ada setoran)
-    const cards = (ALL_TOKO_IDS || []).map((id) => {
-      const name = TOKO_LABELS?.[id];
-      const val = toNum(map.get(name));
-      return { id, tokoName: name, total: val };
+    // 2. CEK TOKO
+    if (
+      String(imeiFound.NAMA_TOKO || "").toUpperCase() !==
+      TOKO_AKTIF.toUpperCase()
+    ) {
+      alert(
+        `❌ Stok IMEI ada di toko ${imeiFound.NAMA_TOKO}, bukan di ${TOKO_AKTIF}`
+      );
+      return;
+    }
+
+    // 3. Lanjut jual
+    const payload = {
+      kategoriBarang: imeiFound.KATEGORI_BRAND,
+      namaBrand: imeiFound.NAMA_BRAND,
+      namaBarang: imeiFound.NAMA_BARANG,
+      imei,
+      qty: 1,
+
+      hargaMap: {
+        srp: imeiFound.HARGA_UNIT || 0,
+        grosir: imeiFound.HARGA_GROSIR || 0,
+        reseller: imeiFound.HARGA_RESELLER || 0,
+      },
+    };
+
+    navigate(salesPath(imeiFound.NAMA_TOKO || imeiFound.TOKO || filterToko), {
+      state: {
+        fastSale: true,
+        imeiData: payload,
+      },
     });
+  };
 
-    const grand = cards.reduce((a, c) => a + toNum(c.total), 0);
-    return { setoranCards: cards, grandTotalBulanIni: grand };
-  }, []);
+  const handleOpenStockOpname = () => {
+    navigate("/stok-opname");
+  };
 
-  const notSuperadmin = user?.role !== "superadmin";
-
+  // =======================================================
+  // UI DASHBOARD PUSAT (TANPA TABLE)
+  // =======================================================
   return (
-    <div className="container p-4">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-3xl font-bold">Dashboard Pusa Mila Phone</h1>
-          <p className="text-slate-600">
-            Selamat datang, {user?.username || user?.name || "User"} (Role:{" "}
-            {user?.role || "-"})
+    <div className="p-4 sm:p-6 bg-gray-100 rounded-xl shadow-md min-h-screen">
+      <h2 className="text-2xl sm:text-3xl font-bold mb-4 text-slate-800">
+        Dashboard Pusat - CILANGKAP PUSAT
+      </h2>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div
+          onClick={() => navigate(salesPath(filterToko))}
+          className="cursor-pointer bg-gradient-to-br from-blue-500 to-blue-700 text-white p-5 rounded-2xl shadow hover:scale-[1.02] transition transform"
+        >
+          <FaStore size={28} />
+          <h3 className="mt-3 font-bold text-lg">Penjualan Pusat</h3>
+          <p className="text-xs opacity-90 mt-1">
+            Melakukan Transaksi Penjualan Langsung Dari Stok CILANGKAP PUSAT.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => navigate("/keuangan")}
-            className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 text-sm shadow-sm"
-          >
-            Laporan Keuangan
-          </button>
-          <button
-            onClick={handleExportRekapStok}
-            className="rounded-lg border bg-white px-3 py-2 text-sm shadow-sm hover:bg-slate-50"
-            title="Export rekap stok semua toko (xlsx)"
-          >
-            Export Rekap Stok
-          </button>
-        </div>
-      </div>
-
-      {notSuperadmin && (
-        <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-800">
-          Mode pusat menampilkan semua toko. Anda bukan superadmin, beberapa
-          aksi mungkin tersembunyi (hanya tampilan ringkasan).
-        </div>
-      )}
-
-      {/* WA PIC */}
-      <div className="relative mt-3">
-        <button
-          onClick={() => setShowWhatsAppDropdown((v) => !v)}
-          className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
+        <div
+          onClick={handleOpenStockOpname}
+          className="cursor-pointer bg-gradient-to-br from-emerald-500 to-emerald-700 text-white p-5 rounded-2xl shadow hover:scale-[1.02] transition transform"
         >
-          Kontak PIC Toko via WhatsApp
-        </button>
-
-        {showWhatsAppDropdown && (
-          <div className="absolute z-10 mt-2 w-56 bg-white border rounded-lg shadow-lg right-0">
-            {picContacts.map((pic, index) => (
-              <button
-                key={index}
-                onClick={() => handleWhatsAppClick(pic.phone)}
-                className="block w-full text-left px-4 py-2 hover:bg-gray-100"
-              >
-                {pic.name}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Kartu ringkas stok/katalog (pusat) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mt-4">
-        {cards.map((card, index) => (
-          <div
-            key={index}
-            className={`p-6 rounded-lg shadow-lg ${card.color} text-white cursor-pointer`}
-            onClick={() => navigate(card.route)}
-          >
-            <h2 className="text-2xl font-bold mb-2">{card.title}</h2>
-            <p className="opacity-90">{card.description}</p>
-          </div>
-        ))}
-      </div>
-
-      {/* ==== KARTU SETORAN KEUANGAN PER TOKO (bulan ini) ==== */}
-      <div className="rounded-xl border bg-white p-4 shadow-sm mt-6">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-semibold">Setoran Keuangan — Bulan Ini</h2>
-          <div className="text-sm text-slate-600">
-            Total Setoran Bulan Ini:{" "}
-            <span className="font-semibold">{formatCurrency(grandTotalBulanIni)}</span>
-          </div>
+          <FaClipboardList size={28} />
+          <h3 className="mt-3 font-bold text-lg">Stock Opname Pusat</h3>
+          <p className="text-xs opacity-90 mt-1">
+            Audit dan Penyesuaian stok barang secara realtime Dari Gudang Pusat.
+          </p>
+          <p className="text-xl font-bold">
+            {totalStockSemuaToko.toLocaleString("id-ID")} Unit
+          </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-          {setoranCards.map((c) => (
-            <button
-              key={c.id}
-              onClick={() => {
-                const fallbackId = (c.id ?? getTokoIdByName(c.tokoName)) ?? 1;
-                navigate(`/toko/${fallbackId}`);
-              }}
-              className="group relative rounded-2xl p-[2px] bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500 hover:shadow-lg"
-              title={`Buka Dashboard ${c.tokoName}`}
-            >
-              <div className="rounded-2xl bg-white p-5 flex items-center justify-between">
-                <div className="text-left">
-                  <div className="text-sm text-slate-600">{c.tokoName}</div>
-                  <div className="text-xl font-bold">{formatCurrency(c.total)}</div>
-                  <div className="text-[11px] text-slate-500 mt-1">Bulan berjalan</div>
-                </div>
-                <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-sky-500 to-violet-500 opacity-80 group-hover:opacity-100 transition shadow-lg" />
-              </div>
-              <div className="pointer-events-none absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-30 blur-xl bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500 transition" />
-            </button>
-          ))}
-
-          {setoranCards.length === 0 && (
-            <div className="col-span-full text-center text-slate-500 py-6">
-              Belum ada setoran yang diimpor bulan ini.
-            </div>
-          )}
+        <div
+          onClick={() => navigate("/transfer-barang")}
+          className="cursor-pointer bg-gradient-to-br from-orange-500 to-orange-700 text-white p-5 rounded-2xl shadow hover:scale-[1.02] transition transform"
+        >
+          <FaExchangeAlt size={28} />
+          <h3 className="mt-3 font-bold text-lg">Transfer Gudang</h3>
+          <p className="text-xs opacity-90 mt-1">
+            Mengirim barang ke semua toko cabang secara realtime & online.
+          </p>
         </div>
       </div>
 
-      {/* Rekap cepat per toko (stok) */}
-      <div className="rounded-xl border bg-white p-4 shadow-sm mt-6">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-semibold">Rekap Stok — Semua Toko</h2>
-          <div className="text-sm text-slate-600">
-            Total Unit:{" "}
-            <span className="font-semibold">
-              {totalUnit} (HP {totalHP} • Molis {totalMolis} • Acc {totalAcc})
+      <h2 className="text-2xl sm:text-3xl font-bold mb-4 text-slate-800">
+        Informasi Semua Transaksi
+      </h2>
+
+      {/* ================= CARD SUMMARY DASHBOARD ================= */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        {/* 1. INFORMASI KEUANGAN */}
+        <div
+          onClick={() => navigate("/master-pembelian")}
+          className="cursor-pointer bg-white rounded-xl shadow p-4 hover:bg-green-50"
+        >
+          <div className="flex items-center gap-2">
+            <FaMoneyBillWave className="text-green-600" />
+            <span className="text-xs text-gray-500">
+              Informasi Omset Keuangan
             </span>
           </div>
+
+          <div className="text-xl font-bold text-green-600">
+            Rp{" "}
+            {dataTransaksi
+              .filter(
+                (x) =>
+                  x.PAYMENT_METODE === "PEMBELIAN" && x.STATUS === "Approved"
+              )
+              .reduce((s, x) => s + Number(x.TOTAL || 0), 0)
+              .toLocaleString("id-ID")}
+          </div>
+
+          <p className="text-[11px] text-gray-500">
+            Total nominal pembelian stok
+          </p>
         </div>
 
-        <div className="rounded-xl border bg-white p-4 shadow-sm mt-6 overflow-x-auto">
-          <table className="min-w-[720px] text-sm">
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-3 py-2 text-left">Toko</th>
-                <th className="px-3 py-2 text-right">Handphone</th>
-                <th className="px-3 py-2 text-right">Motor Listrik</th>
-                <th className="px-3 py-2 text-right">Accessories</th>
-                <th className="px-3 py-2 text-right">Total</th>
-                <th className="px-3 py-2 text-left">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              {storeSummaries.map((s) => (
-                <tr key={s.tokoName} className="border-b last:border-0">
-                  <td className="px-3 py-2">{TOKO_LABELS?.[s.id] || s.tokoName}</td>
-                  <td className="px-3 py-2 text-right">{s.hp}</td>
-                  <td className="px-3 py-2 text-right">{s.molis}</td>
-                  <td className="px-3 py-2 text-right">{s.acc}</td>
-                  <td className="px-3 py-2 text-right font-semibold">{s.total}</td>
-                  <td className="px-3 py-2">
-                    <div className="flex flex-wrap gap-2">
-                      {s.isCentral ? (
-                        <>
-                          <button
-                            onClick={() => navigate("/stock-handphone")}
-                            className="px-2 py-1 text-xs rounded bg-blue-600 text-white hover:bg-blue-700"
-                          >
-                            HP (Pusat)
-                          </button>
-                          <button
-                            onClick={() => navigate("/stock-motor-listrik")}
-                            className="px-2 py-1 text-xs rounded bg-emerald-600 text-white hover:bg-emerald-700"
-                          >
-                            Molis (Pusat)
-                          </button>
-                          <button
-                            onClick={() => navigate("/stock-accessories")}
-                            className="px-2 py-1 text-xs rounded bg-amber-500 text-white hover:bg-amber-600"
-                          >
-                            Acc (Pusat)
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          onClick={() => {
-                            const fallbackId = (s.id ?? getTokoIdByName(s.tokoName)) ?? 1;
-                            navigate(`/toko/${fallbackId}`);
-                          }}
-                          className="px-2 py-1 text-xs rounded bg-indigo-600 text-white hover:bg-indigo-700"
-                          title="Buka Dashboard Toko"
-                        >
-                          Buka Dashboard Toko
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {storeSummaries.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="px-3 py-6 text-center text-slate-500">
-                    Belum ada data stok.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+        {/* 2. INFORMASI PENJUALAN */}
+        <div
+          onClick={() => navigate(salesPath(filterToko))}
+          className="cursor-pointer bg-white rounded-xl shadow p-4 hover:bg-blue-50"
+        >
+          <div className="flex items-center gap-2">
+            <FaStore className="text-blue-600" />
+            <span className="text-xs text-gray-500">Informasi Penjualan</span>
+          </div>
+
+          <div className="text-xl font-bold text-blue-600">
+            {dashboardSummary.totalTransaksiHariIni.toLocaleString("id-ID")} Transaksi
+          </div>
+
+          <p className="text-[11px] text-gray-500">Total Transaksi Hari Ini</p>
+        </div>
+
+        {/* 3. TOTAL NOMINAL PENJUALAN PERBULAN */}
+        <div
+          onClick={() =>
+            navigate(salesPath(filterToko), {
+              state: { type: "ALL" },
+            })
+          }
+          className="cursor-pointer bg-white rounded-xl shadow p-4 hover:bg-green-50 transition"
+        >
+          <div className="flex items-center gap-2">
+            <FaMoneyBillWave className="text-green-600" />
+            <span className="text-xs text-gray-500">
+              Total Nominal Penjualan perBulan
+            </span>
+          </div>
+
+          <div className="mt-2 text-lg font-bold text-green-700">
+            {dashboardSummary.totalNominalBulanIni.toLocaleString("id-ID", {
+              style: "currency",
+              currency: "IDR",
+              maximumFractionDigits: 0,
+            })}
+          </div>
+          <p className="text-[11px] text-gray-500 mt-1">
+            Bulan{" "}
+            {new Date().toLocaleDateString("id-ID", {
+              month: "long",
+              year: "numeric",
+            })}
+          </p>
+        </div>
+
+        {/* 4. PENJUALAN HARI INI */}
+        <div
+          onClick={() =>
+            navigate(salesPath(filterToko), {
+              state: { tanggal: todayStr },
+            })
+          }
+          className="cursor-pointer bg-white rounded-xl shadow p-4 hover:bg-indigo-50"
+        >
+          <div className="flex items-center gap-2">
+            <FaMoneyBillWave className="text-indigo-600" />
+            <span className="text-xs text-gray-500">Penjualan Hari Ini</span>
+          </div>
+
+          <div className="text-xl font-bold text-indigo-600">
+            Rp {dashboardSummary.totalNominalHariIni.toLocaleString("id-ID")}
+          </div>
+
+          <p className="text-[11px] text-gray-500">
+            Total nominal transaksi berhasil hari ini
+          </p>
+        </div>
+
+        {/* 5. STOK MASTER BARANG */}
+        <div
+          onClick={() => navigate("/master-pembelian")}
+          className="cursor-pointer bg-white rounded-xl shadow p-4 hover:bg-purple-50"
+        >
+          <div className="flex items-center gap-2">
+            <FaBoxes className="text-purple-600" />
+            <span className="text-xs text-gray-500">
+              TRANSAKSI MASTER PEMBELIAN
+            </span>
+          </div>
+
+          <div className="text-xl font-bold text-purple-600">
+            {dataTransaksi
+              .filter(
+                (x) =>
+                  x.PAYMENT_METODE === "PEMBELIAN" && x.STATUS === "Approved"
+              )
+              .reduce((s, x) => s + (x.IMEI ? 1 : Number(x.QTY || 0)), 0)}{" "}
+            Unit
+          </div>
+
+          <p className="text-[11px] text-gray-500">Total Unit Stok Masuk</p>
+        </div>
+
+        {/* 6. TOTAL TRANSAKSI TRANSFER GUDANG */}
+        <div
+          onClick={() => navigate("/transfer-barang")}
+          className="cursor-pointer bg-white rounded-xl shadow p-4 hover:bg-orange-50"
+        >
+          <div className="flex items-center gap-2">
+            <FaExchangeAlt className="text-orange-600" />
+            <span className="text-xs text-gray-500">
+              Total Transaksi Transfer Gudang
+            </span>
+          </div>
+
+          <div className="text-xl font-bold text-orange-600">
+            {
+              [
+                ...new Set(
+                  dataTransaksi
+                    .filter((x) =>
+                      ["TRANSFER_MASUK", "TRANSFER_KELUAR"].includes(
+                        String(x.PAYMENT_METODE || "").toUpperCase()
+                      )
+                    )
+                    .map((x) => x.NO_SURAT_JALAN) // 🔥 HITUNG PER SURAT JALAN
+                    .filter(Boolean)
+                ),
+              ].length
+            }{" "}
+            Surat Jalan
+          </div>
+
+          <p className="text-[11px] text-gray-500">
+            Total Barang hasil Transfer Gudang
+          </p>
+        </div>
+
+        {/* 7. INFORMASI PIUTANG */}
+        <div
+          onClick={() =>
+            navigate(salesPath(filterToko), {
+              state: { payment: "PIUTANG" },
+            })
+          }
+          className="cursor-pointer bg-white rounded-xl shadow p-4 hover:bg-red-50"
+        >
+          <div className="flex items-center gap-2">
+            <FaHandHoldingUsd className="text-red-600" />
+            <span className="text-xs text-gray-500">Informasi Piutang</span>
+          </div>
+          <p className="text-[11px] text-gray-500">
+            Total transaksi kredit yang masih tercatat
+          </p>
+
+          <div className="text-xl font-bold text-red-600">
+            {dashboardSummary.totalPiutangAktif}
+            Transaksi
+          </div>
+
+          <p className="text-[11px] text-gray-500">Transaksi status PIUTANG</p>
+        </div>
+
+        {/* 8. TOTAL PENJUALAN */}
+        <div
+          onClick={() => navigate(salesPath(filterToko))}
+          className="cursor-pointer bg-white rounded-xl shadow p-4 hover:bg-sky-50"
+        >
+          <div className="flex items-center gap-2">
+            <FaStore className="text-sky-600" />
+            <span className="text-xs text-gray-500">
+              TOTAL PENJUALAN BARANG
+            </span>
+          </div>
+
+          <div className="text-xl font-bold text-sky-600">
+            {dashboardSummary.totalBarangTerjualBulanIni.toLocaleString("id-ID")} Unit
+          </div>
+
+          <p className="text-[11px] text-gray-500">
+            Total unit barang terjual bulan ini
+          </p>
         </div>
       </div>
 
-      {/* ====== Grafik: modern, dinamis, tidak memanjang ====== */}
-      <div className="mt-6">
-        <h2 className="text-lg font-semibold mb-3">Grafik Ringkas</h2>
+      {/* ======================================================= */}
+      {/* MODERN DASHBOARD CHART */}
+      {/* ======================================================= */}
 
-        {/* gunakan auto-fit agar responsif dan rapi */}
-        <div className="grid gap-6 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
-          {/* Bar */}
-          <div className="rounded-2xl border bg-white p-4 shadow-sm">
+      <div className="space-y-6 mt-6">
+        {/* =================================================== */}
+        {/* ROW 1 */}
+        {/* =================================================== */}
+        <div className="space-y-6 mt-6">
+          {/* ===================================== */}
+          {/* PENJUALAN PER TOKO FULL WIDTH */}
+          {/* ===================================== */}
+          <div
+            className="
+    bg-white
+    border
+    border-slate-200
+    rounded-3xl
+    shadow-sm
+    p-5
+    w-full
+  "
+          >
             <div className="flex items-center justify-between mb-3">
               <div>
-                <div className="text-sm text-slate-500">Visualisasi</div>
-                <div className="font-semibold">Stok per Toko</div>
+                <h3 className="text-xl font-bold text-slate-800">
+                  Penjualan Per Toko
+                </h3>
+
+                <p className="text-sm text-slate-500">
+                  Monitoring realtime seluruh toko
+                </p>
+              </div>
+
+              <div
+                className="
+        px-3 py-1
+        rounded-full
+        bg-emerald-100
+        text-emerald-700
+        text-xs
+        font-semibold
+      "
+              >
+                Realtime
               </div>
             </div>
-            <div className="relative h-72 md:h-80">
-              <Bar data={barData} options={commonOptions} />
+
+            <div className="max-h-[700px] overflow-auto">
+              <CardPenjualanToko dataToko={dashboardSummary.dataToko} />
             </div>
           </div>
 
-          {/* Line */}
-          <div className="rounded-2xl border bg-white p-4 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
-              <div>
-                <div className="text-sm text-slate-500">Katalog</div>
-                <div className="font-semibold">Varian per Brand</div>
-              </div>
-            </div>
-            <div className="relative h-72 md:h-80">
-              <Line
-                data={lineData}
-                options={{
-                  ...commonOptions,
-                  elements: { line: { borderWidth: 2 } },
-                }}
-              />
-            </div>
-          </div>
+          {/* ===================================== */}
+          {/* CHART HARIAN + BULANAN */}
+          {/* ===================================== */}
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            {/* HARIAN */}
+            <div
+              className="
+    bg-white
+    border
+    border-slate-200
+    rounded-3xl
+    shadow-sm
+    p-5
+  "
+            >
+              <div className="mb-4">
+                <h3 className="text-xl font-bold text-slate-800">
+                  Omzet Harian
+                </h3>
 
-          {/* Pie */}
-          <div className="rounded-2xl border bg-white p-4 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
-              <div>
-                <div className="text-sm text-slate-500">Distribusi</div>
-                <div className="font-semibold">Share Stok antar Toko</div>
+                <p className="text-sm text-slate-500">
+                  Grafik transaksi harian realtime
+                </p>
               </div>
-            </div>
-            <div className="relative h-72 md:h-80">
-              <Pie
-                data={pieData}
-                options={{
-                  ...commonOptions,
-                  scales: undefined, // pie tidak butuh axes
-                  plugins: { ...commonOptions.plugins, legend: { position: "bottom" } },
-                }}
-              />
-            </div>
-          </div>
 
-          {/* Doughnut */}
-          <div className="rounded-2xl border bg-white p-4 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
-              <div>
-                <div className="text-sm text-slate-500">Komposisi</div>
-                <div className="font-semibold">Kategori Global</div>
+              <div className="h-[280px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={omzetPerHari}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+
+                    <XAxis
+                      dataKey="tanggal"
+                      tick={{
+                        fontSize: 10,
+                      }}
+                    />
+
+                    <YAxis
+                      tick={{
+                        fontSize: 10,
+                      }}
+                    />
+
+                    <Tooltip
+                      formatter={(v) =>
+                        `Rp ${Number(v).toLocaleString("id-ID")}`
+                      }
+                    />
+
+                    <Line
+                      type="monotone"
+                      dataKey="omzet"
+                      stroke="#3B82F6"
+                      strokeWidth={3}
+                      dot={false}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
               </div>
             </div>
-            <div className="relative h-72 md:h-80">
-              <Doughnut
-                data={doughnutData}
-                options={{
-                  ...commonOptions,
-                  scales: undefined,
-                  plugins: { ...commonOptions.plugins, legend: { position: "bottom" } },
-                }}
-              />
+
+            {/* BULANAN */}
+            <div
+              className="
+    bg-white
+    border
+    border-slate-200
+    rounded-3xl
+    shadow-sm
+    p-5
+  "
+            >
+              <div className="mb-4">
+                <h3 className="text-xl font-bold text-slate-800">
+                  Omzet Bulanan
+                </h3>
+
+                <p className="text-sm text-slate-500">
+                  Statistik omzet bulanan seluruh toko
+                </p>
+              </div>
+
+              <div className="h-[280px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={omzetPerBulan}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+
+                    <XAxis
+                      dataKey="bulan"
+                      tick={{
+                        fontSize: 10,
+                      }}
+                    />
+
+                    <YAxis
+                      tick={{
+                        fontSize: 10,
+                      }}
+                    />
+
+                    <Tooltip
+                      formatter={(v) =>
+                        `Rp ${Number(v).toLocaleString("id-ID")}`
+                      }
+                    />
+
+                    <Line
+                      type="monotone"
+                      dataKey="omzet"
+                      stroke="#10B981"
+                      strokeWidth={3}
+                      dot={false}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           </div>
         </div>
       </div>
-      {/* ====== /Grafik ====== */}
     </div>
   );
 }

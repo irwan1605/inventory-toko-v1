@@ -1,3 +1,4 @@
+import { storage as inventoryStorage } from "../lib/inventory";
 // src/pages/PenjualanAccessories.jsx
 import React, { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
@@ -96,13 +97,13 @@ export default function PenjualanAccessories() {
   const LS_KEY = "accessories_sales_pusat_v1";
   const [rows, setRows] = useState(() => {
     try {
-      const raw = JSON.parse(localStorage.getItem(LS_KEY));
+      const raw = JSON.parse(inventoryStorage.getItem(LS_KEY));
       return Array.isArray(raw) ? raw : [];
     } catch {
       return [];
     }
   });
-  useEffect(() => localStorage.setItem(LS_KEY, JSON.stringify(rows)), [rows]);
+  useEffect(() => inventoryStorage.setItem(LS_KEY, JSON.stringify(rows)), [rows]);
 
   /* Filter */
   const [q, setQ] = useState("");

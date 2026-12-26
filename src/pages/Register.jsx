@@ -1,178 +1,98 @@
-// src/pages/Register.jsx
-import React, { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import userRoles from "../data/UserManagementRole";
+import PasswordField from "../components/PasswordField";
 import TOKO_LABELS from "../data/TokoLabels";
+import React, { useState } from "react";
+import { Link } from "react-router-dom";
 
-// Buat reverse map: Nama Toko -> ID
-const NAME_TO_ID = Object.fromEntries(
-  Object.entries(TOKO_LABELS).map(([id, label]) => [label.toUpperCase(), Number(id)])
-);
-
-export default function Register({ addUser }) {
-  // Ambil nama-nama toko unik dari master user (abaikan ALL/superadmin)
-  const tokoNames = useMemo(() => {
-    const names = (userRoles || [])
-      .map((u) => (u && u.toko ? String(u.toko).trim() : ""))
-      .filter(Boolean)
-      .filter((t) => t.toUpperCase() !== "ALL");
-    return Array.from(new Set(names));
-  }, []);
-
-  const [form, setForm] = useState({
-    username: "",
-    password: "",
-    role: "pic_toko",             // "pic_toko" | "superadmin"
-    tokoName: tokoNames[0] || "", // simpan pilihan user sebagai nama
-    name: "",
-  });
-
+export default function Register({ register, local = false }) {
   const [error, setError] = useState("");
-  const navigate = useNavigate();
+  const [role, setRole] = useState(local ? "superadmin" : "picadmin");
+  const admin = role === "superadmin";
+  const staff = role === "picadmin" || role === "admin";
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = () => {
-    setError("");
-    const { username, password, role, tokoName, name } = form;
-
-    if (!username || !password) {
-      setError("Username & password wajib diisi.");
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    const fields = new FormData(event.currentTarget);
+    const password = fields.get("password");
+    if (password !== fields.get("confirm")) {
+      setError("Konfirmasi kata sandi tidak cocok.");
       return;
     }
-
-    // Cari ID toko dari nama (harus ada di TokoLabels)
-    let tokoId = null;
-    let finalRole = "superadmin";
-    let finalTokoName = "ALL";
-
-    if (role !== "superadmin") {
-      const id = NAME_TO_ID[(tokoName || "").toUpperCase()];
-      if (!id) {
-        setError("Nama toko tidak dikenali. Pastikan nama toko ada di TokoLabels.");
-        return;
-      }
-      tokoId = id;
-      finalRole = `pic_toko${id}`;  // ← kompatibel dengan seluruh app
-      finalTokoName = tokoName;
-    }
-
-    const newUser = {
-      username: username.trim(),
-      password,
-      role: finalRole,
-      toko: tokoId,             // simpan ID (kompat)
-      tokoId,                   // eksplisit
-      tokoName: finalTokoName,  // simpan juga nama agar enak ditampilkan
-      name: name?.trim() || username.trim(),
-      nama: name?.trim() || username.trim(), // kompat alias
-    };
-
-    // Simpan ke localStorage.users (dengan validasi username unik)
+    setBusy(true);
+    setError("");
     try {
-      const ls = JSON.parse(localStorage.getItem("users")) || [];
-      if (ls.some((u) => (u.username || "").toLowerCase() === newUser.username.toLowerCase())) {
-        setError("Username sudah dipakai.");
-        return;
-      }
-      const updated = [...ls, newUser];
-      localStorage.setItem("users", JSON.stringify(updated));
-    } catch {
-      localStorage.setItem("users", JSON.stringify([newUser]));
+      const email = fields.get("email").trim();
+      if (admin) await register(email, password, local ? "local" : "superadmin");
+      else await register(email, password, null, { role, toko: Number(fields.get("toko")) });
+
+    } catch (err) {
+      const messages = {
+        "admin/full": "Kuota 3 superadmin sudah penuh.",
+        "local/full": "Kuota 3 superadmin lokal sudah penuh. Masuk dengan akun yang sudah terdaftar.",
+        "auth/email-already-in-use": "Email sudah terdaftar. Silakan masuk.",
+        "auth/invalid-email": "Alamat email tidak valid.",
+        "auth/weak-password": "Gunakan kata sandi yang lebih kuat.",
+        "auth/operation-not-allowed": "Pendaftaran Email/Password belum aktif. Hubungi admin.",
+        "auth/configuration-not-found": "Firebase Authentication belum aktif. Hubungi admin.",
+        "auth/too-many-requests": "Terlalu banyak percobaan. Silakan coba lagi nanti.",
+      };
+      setError(messages[err.code] || "Gagal mendaftar. Periksa koneksi dan coba lagi.");
+      setBusy(false);
     }
-
-    if (typeof addUser === "function") addUser(newUser);
-
-    alert("Registrasi berhasil. Silakan login.");
-    navigate("/", { replace: true });
-  };
+  }
 
   return (
-    <div className="flex h-screen items-center justify-center bg-gray-100">
-      <div className="bg-white p-8 rounded-xl shadow-lg w-[28rem]">
-        <h2 className="text-xl font-bold mb-4 text-center">REGISTRASI PIC TOKO MILA PHONE</h2>
-        {error && <p className="text-red-500 mb-3 text-center">{error}</p>}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div className="md:col-span-2">
-            <label className="text-xs text-slate-600">Nama Lengkap (opsional)</label>
-            <input
-              type="text"
-              className="w-full border p-2 rounded"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Nama lengkap"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs text-slate-600">Username</label>
-            <input
-              type="text"
-              className="w-full border p-2 rounded"
-              value={form.username}
-              onChange={(e) => setForm({ ...form, username: e.target.value })}
-              placeholder="username"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs text-slate-600">Password</label>
-            <input
-              type="password"
-              className="w-full border p-2 rounded"
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              placeholder="password"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs text-slate-600">Role</label>
-            <select
-              className="w-full border p-2 rounded"
-              value={form.role}
-              onChange={(e) => setForm({ ...form, role: e.target.value })}
-            >
-              <option value="pic_toko">pic_toko</option>
-              {/* <option value="superadmin">superadmin</option> */}
-            </select>
-          </div>
-
-          {form.role !== "superadmin" && (
+    <main className="min-h-screen flex items-center justify-center bg-white p-4">
+      <div className="w-full max-w-md">
+        <section className="bg-white rounded-2xl shadow-xl p-6">
+          <img src="/logoMMT.png" alt="Mila Phone" className="mx-auto h-12 w-12 object-contain" />
+          <h1 className="text-center mt-3 text-2xl font-bold text-slate-800">Daftar Akun</h1>
+          <p className="mb-6 text-center text-slate-500 text-sm">{local ? "Inventory Pusat · Lokal" : "Inventory Pusat"}</p>
+          <form onSubmit={submit} className="space-y-4">
             <div>
-              <label className="text-xs text-slate-600">Toko</label>
-              <select
-                className="w-full border p-2 rounded"
-                value={form.tokoName}
-                onChange={(e) => setForm({ ...form, tokoName: e.target.value })}
-              >
-                {tokoNames.length ? (
-                  tokoNames.map((nama) => (
-                    <option key={nama} value={nama}>
-                      {nama}
-                    </option>
-                  ))
-                ) : (
-                  <option value="">(Belum ada toko di UserManagementRole)</option>
-                )}
+              <label htmlFor="accountType" className="block text-xs font-medium text-slate-600">Jenis akun</label>
+              <select id="accountType" disabled={busy} value={role}
+                onChange={event => { setRole(event.target.value); setError(""); }}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+                <option value="picadmin">PIC Admin</option>
+                <option value="admin">Admin</option>
+                <option value="superadmin">Superadmin</option>
               </select>
             </div>
-          )}
-        </div>
-
-        <button
-          onClick={handleSubmit}
-          className="w-full mt-4 bg-blue-600 hover:bg-blue-700 text-white py-2 rounded font-semibold"
-        >
-          Daftar
-        </button>
-
-        <div className="mt-3 text-center text-sm">
-          Sudah punya akun?{" "}
-          <a href="/" className="text-blue-600 hover:underline">
-            Login
-          </a>
-        </div>
+            {staff && <div>
+              <label htmlFor="toko" className="block text-xs font-medium text-slate-600">Nama toko</label>
+              <select id="toko" name="toko" defaultValue="" required disabled={busy}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+                <option value="" disabled>Pilih toko yang dipegang</option>
+                {Object.entries(TOKO_LABELS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </div>}
+            {[
+              ["email", "Email", "email"],
+              ["password", "Kata sandi", "password"],
+              ["confirm", "Konfirmasi kata sandi", "password"],
+            ].map(([name, label, type]) => {
+              const Field = type === "password" ? PasswordField : "input";
+              return (
+              <div key={name}>
+                <label htmlFor={name} className="block text-xs font-medium text-slate-600">{label}</label>
+                <Field {...(type === "password" ? { label: label.toLowerCase() } : {})} id={name} name={name} type={type} required disabled={busy}
+                  autoComplete={type === "email" ? "email" : "new-password"}
+                  minLength={type === "password" ? 6 : undefined}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                {name === "password" && <p className="mt-1 text-xs text-slate-500">Minimal 6 karakter.</p>}
+              </div>
+            ); })}
+            <p className="text-xs text-slate-500">{admin ? (local ? "Maksimal 3 superadmin lokal. Setelah daftar, Anda langsung masuk ke dashboard." : "Tiga superadmin pertama langsung masuk ke dashboard.") : "Superadmin akan memeriksa akses toko Anda setelah pendaftaran."}</p>
+            {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
+            <button disabled={busy} className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 shadow-md disabled:opacity-60">
+              {busy ? "Mendaftarkan…" : "Daftar"}
+            </button>
+          </form>
+        </section>
+        <p className="mt-4 text-center text-sm text-slate-500">Sudah punya akun? <Link className="text-indigo-600 font-semibold" to="/">Masuk</Link></p>
       </div>
-    </div>
+    </main>
   );
 }

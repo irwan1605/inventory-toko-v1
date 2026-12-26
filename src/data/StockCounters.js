@@ -1,3 +1,4 @@
+import { storage as inventoryStorage } from "../lib/inventory";
 // src/data/StockCounters.js
 export const STOCK_COUNTERS_EVENT = "stock:changed";
 
@@ -7,7 +8,7 @@ const clamp = (n) => (isNaN(n) ? 0 : Math.max(0, Number(n)));
 /** Baca counters per-toko dari localStorage */
 export function readStockCounters(toko) {
   try {
-    const raw = localStorage.getItem(KEY(toko));
+    const raw = inventoryStorage.getItem(KEY(toko));
     const obj = raw ? JSON.parse(raw) : {};
     return {
       accessories: clamp(obj.accessories || 0),
@@ -41,7 +42,7 @@ export function writeStockCounters(toko, values, { mode = "set" } = {}) {
             values.motor_listrik != null ? clamp(values.motor_listrik) : curr.motor_listrik,
         };
 
-  localStorage.setItem(KEY(toko), JSON.stringify(next));
+  inventoryStorage.setItem(KEY(toko), JSON.stringify(next));
 
   // Broadcast ke halaman lain yang terbuka
   window.dispatchEvent(

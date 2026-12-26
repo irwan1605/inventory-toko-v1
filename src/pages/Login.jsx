@@ -1,30 +1,34 @@
-// src/pages/Login.jsx
-import React, { useEffect, useMemo, useState } from "react";
+import PasswordField from "../components/PasswordField";
 import { Link } from "react-router-dom";
+// src/pages/Login.jsx
+import React, { useState } from "react";
 import defaultUsers from "../data/UserManagementRole";
 
-export default function Login({ onLogin, users: usersProp }) {
+export default function Login({ onLogin, authenticate }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
 
-  // Sumber users: props -> localStorage -> default
-  const users = useMemo(() => {
-    if (Array.isArray(usersProp) && usersProp.length) return usersProp;
+  const [error, setError] = useState("");
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (authenticate) {
+      setError("");
+      try {
+        await authenticate(username, password);
+      } catch (err) {
+        setError(["auth/configuration-not-found", "auth/operation-not-allowed"].includes(err.code)
+          ? "Aktifkan Email/Password di Firebase Authentication."
+          : "Gagal masuk. Periksa email, kata sandi, dan koneksi.");
+      }
+      return;
+    }
+    let users = defaultUsers;
     try {
       const ls = JSON.parse(localStorage.getItem("users"));
-      return Array.isArray(ls) && ls.length ? ls : defaultUsers;
+      if (Array.isArray(ls)) users = ls;
     } catch {
-      return defaultUsers;
+      // Gunakan akun bawaan jika data lokal tidak dapat dibaca.
     }
-  }, [usersProp]);
-
-  useEffect(() => {
-    // sinkronkan agar register dari halaman lain tetap terbaca
-    localStorage.setItem("users", JSON.stringify(users));
-  }, [users]);
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
     const u = users.find(
       (x) =>
         (x.username || "").trim().toLowerCase() === username.trim().toLowerCase() &&
@@ -59,7 +63,7 @@ export default function Login({ onLogin, users: usersProp }) {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-sky-50 to-indigo-50 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-white p-4">
       <div className="w-full max-w-md">
         <div className="bg-white/80 backdrop-blur rounded-2xl shadow-xl p-6">
           <div className="text-center mb-6">
@@ -70,8 +74,8 @@ export default function Login({ onLogin, users: usersProp }) {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-slate-600">Username</label>
-              <input
+              <label htmlFor="Username" className="block text-xs font-medium text-slate-600">{authenticate ? "Email" : "Username"}</label>
+              <input id="Username" title={authenticate ? "Gunakan email akun Firebase" : undefined} type={authenticate ? "email" : "text"}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -81,8 +85,8 @@ export default function Login({ onLogin, users: usersProp }) {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600">Password</label>
-              <input
+              <label htmlFor="Password" className="block text-xs font-medium text-slate-600">Password</label>
+              <PasswordField id="Password"
                 type="password"
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 value={password}
@@ -92,6 +96,7 @@ export default function Login({ onLogin, users: usersProp }) {
               />
             </div>
 
+            {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
             <button
               type="submit"
               className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 transition shadow-md"
@@ -100,16 +105,11 @@ export default function Login({ onLogin, users: usersProp }) {
             </button>
           </form>
 
-          <div className="mt-4 text-center text-sm text-slate-600">
-            Belum punya akun?{" "}
-            <Link className="text-indigo-600 hover:text-indigo-700 font-medium" to="/register">
-              Daftar
-            </Link>
-          </div>
+
         </div>
 
         <p className="mt-3 text-center text-xs text-slate-500">
-          Versi UI Tailwind — konsisten dengan komponen lain.
+          Belum punya akun? <Link className="text-indigo-600 font-semibold" to="/register">Daftar</Link>
         </p>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { storage as inventoryStorage } from "../lib/inventory";
 // src/pages/PembelianProdukPusat.jsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -39,7 +40,7 @@ function parseXlsxDate(v) {
 const LS_KEY = "MMT_PEMBELIAN_PUSAT_V1";
 function loadRows() {
   try {
-    const raw = localStorage.getItem(LS_KEY);
+    const raw = inventoryStorage.getItem(LS_KEY);
     const j = JSON.parse(raw || "[]");
     if (Array.isArray(j)) return j;
     return [];
@@ -49,7 +50,7 @@ function loadRows() {
 }
 function saveRows(rows) {
   try {
-    localStorage.setItem(LS_KEY, JSON.stringify(rows));
+    inventoryStorage.setItem(LS_KEY, JSON.stringify(rows));
   } catch {}
 }
 
@@ -903,7 +904,7 @@ export default function PembelianProdukPusat({ user }) {
       </div>
 
       <p className="text-xs text-slate-500">
-        Data tersimpan di browser (localStorage) dengan key <code>{LS_KEY}</code>. Vendor & kategori diambil dari file <code>src/data/Vendors.js</code>. 
+        Data tersimpan di penyimpanan inventaris. Vendor & kategori diambil dari file <code>src/data/Vendors.js</code>.
         Brand/Produk/Warna otomatis dari <code>MasterDataHargaPenjualan</code>.
       </p>
     </div>

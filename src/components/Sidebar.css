@@ -201,3 +201,4 @@ nav ul > li > button {
     box-shadow: 6px 0 18px rgba(2, 6, 23, 0.3);
   }
 }
+.highlight-search { background: #fef08a !important; color: #172554 !important; }

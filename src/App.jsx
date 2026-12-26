@@ -1,5 +1,7 @@
+import Register from "./pages/Register";
+import TOKO_LABELS, { storeId } from "./data/TokoLabels";
 // src/App.jsx
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import {
   BrowserRouter as Router,
   Route,
@@ -8,484 +10,482 @@ import {
   useParams,
 } from "react-router-dom";
 
+/* Layout */
 import Sidebar from "./components/Sidebar";
 import Navbar from "./components/Navbar";
 
 /* Pages */
 import Dashboard from "./pages/Dashboard";
+import DashboardToko from "./pages/DashboardToko";
 import Products from "./pages/Products";
 import SalesReport from "./pages/Reports/SalesReport";
 import InventoryReport from "./pages/Reports/InventoryReport";
 import UserManagement from "./pages/UserManagement";
+import StoreWorkspace from "./pages/StoreWorkspace";
 import Login from "./pages/Login";
-import Register from "./pages/Register";
+import { firebaseError, localMode, emulatorAvailable } from "./lib/firebaseClient";
+import { auth, login, register, logout as signOut, observeSession, saveStaffProfile } from "./lib/inventory";
+import { startSession, clearSession } from "./utils/sessionManager";
+import TransferBarangPusat from "./pages/Reports/TransferBarangPusat";
 import ServiceHandphone from "./pages/ServiceHandphone";
 import ServiceMotorListrik from "./pages/ServiceMotorListrik";
 import PenjualanHandphone from "./pages/PenjualanHandphone";
 import PenjualanMotorListrik from "./pages/PenjualanMotorListrik";
 import PenjualanAccessories from "./pages/PenjualanAccessories";
 import DataManagement from "./pages/DataManagement";
-import TransferBarangPusat from "./pages/Reports/TransferBarangPusat";
-import PembelianProdukPusat from "./pages/PembelianProdukPusat";
-
-/* Stock pages (pusat & per toko) */
 import StockAccessories from "./pages/stock/StockAccessories";
 import StockHandphone from "./pages/stock/StockHandphone";
 import StockMotorListrik from "./pages/stock/StockMotorListrik";
 import StockAccessoriesPusat from "./pages/stock/StockAccessoriesPusat";
 import StockHandphonePusat from "./pages/stock/StockHandphonePusat";
 import StockMotorListrikPusat from "./pages/stock/StockMotorListrikPusat";
-
-/* Transaksi / Dokumen */
 import InputPenjualan from "./pages/InputPenjualan";
 import StrukPenjualan from "./pages/StrukPenjualan";
 import StrukPenjualanIMEI from "./pages/StrukPenjualanIMEI";
-import SuratJalan from "./pages/SuratJalan";
 import Invoice from "./pages/Invoice";
+import FinanceReportMonthly from "./pages/Reports/FinanceReportMonthly";
+import FinanceReport from "./pages/Reports/FinanceReport";
+import Sperpart from "./pages/Sperpart";
+import { GlobalSearchProvider } from "./context/GlobalSearchContext";
 
-/* Dashboard toko */
-import DashboardToko from "./pages/DashboardToko";
+import StockOpname from "./pages/StockOpname";
+
+/* ✨ Fitur Baru — Transfer Barang */
+import TransferBarang from "./pages/TransferBarang";
+
+/* ✨ Halaman Baru — Cetak Faktur */
+import CetakFaktur from "./pages/CetakFaktur";
 
 /* Guards */
 import ProtectedRoute from "./components/ProtectedRoute";
 
-/* Default users (fallback jika LS kosong) */
-import defaultUsers from "./data/UserManagementRole";
-import FinanceReportMonthly from "./pages/Reports/FinanceReportMonthly";
-import FinanceReport from "./pages/Reports/FinanceReport";
-import Sperpar from "./pages/Sperpar";
+import MasterBarang from "./pages/MasterBarang";
+import MasterPembelian from "./pages/MasterPembelian";
+import MasterPayment from "./pages/MasterPayment";
+import MasterKaryawan from "./pages/MasterKaryawan";
+import CardPenjualanToko from "./pages/Toko/CardPenjualanToko/CardPenjualanToko";
+import CardStockOpnameToko from "./pages/Toko/CardStockOpnameToko";
+import CardTransferGudangToko from "./pages/Toko/CardTransferGudangToko";
+import DetailStockAllToko from "./pages/table/DetailStockAllToko";
+import DetailStockToko from "./pages/table/DetailStockToko";
+import CetakInvoicePenjualan from "./pages/Print/CetakInvoicePenjualan";
+import PrintSuratJalan from "./pages/Print/PrintSuratJalan";
+import useAutoLogout from "./hooks/useAutoLogout";
+import SummaryPembelianReport from "./pages/Reports/SummaryPembelianReport ";
+import SummaryTransferReport from "./pages/Reports/SummaryTransferReport ";
+import RefundReport from "./pages/RefundReport";
+import CetakSetoranPrePo from "./pages/Print/CetakSetoranPrePo";
 
-/* ---------- Dummy data toko (contoh) ---------- */
-const generateDummyData = (tokoName) =>
-  Array.from({ length: 10 }, (_, i) => ({
-    id: i + 1,
-    tanggal: `2025-08-${String(i + 1).padStart(2, "0")}`,
-    kategori: ["Accessories", "Handphone", "Motor Listrik", "Service"][i % 4],
-    produk: `${tokoName} Produk ${i + 1}`,
-    qty: Math.floor(Math.random() * 5) + 1,
-    harga: (Math.floor(Math.random() * 5) + 1) * 1_000_000,
-  }));
-
-const initialTokoData = {
-  1: generateDummyData("CILANGKAP"),
-  2: generateDummyData("KONTEN LIVE"),
-  3: generateDummyData("GAS ALAM"),
-  4: generateDummyData("CITEUREUP"),
-  5: generateDummyData("CIRACAS"),
-  6: generateDummyData("METLAND 1"),
-  7: generateDummyData("METLAND 2"),
-  8: generateDummyData("PITARA"),
-  9: generateDummyData("KOTA WISATA"),
-};
-
-/* ===== Util: Ambil toko-id yang diperbolehkan untuk PIC ===== */
+/* ===========================
+    Utility role → toko
+=========================== */
 function getAllowedTokoIdFromUser(u) {
   if (!u) return null;
-  if (u.role === "superadmin" || u.role === "admin") return null; // bebas
+  if (u.role === "superadmin" || u.role === "admin") return null;
+
   if (u.role?.startsWith("pic_toko")) {
-    const fromRole = Number(String(u.role).replace("pic_toko", "")) || null;
-    const fromField = Number(u.toko) || null;
-    return fromField ?? fromRole ?? 1;
+    const roleId = Number(String(u.role).replace("pic_toko", "")) || null;
+    const fieldId = Number(u.toko) || null;
+    return fieldId ?? roleId ?? 1;
   }
   return null;
 }
 
+/* ===========================
+   Wrapper Dashboard Toko
+=========================== */
+function StorePage({ user, children }) {
+  const { id, tokoId } = useParams();
+  const allowed = getAllowedTokoIdFromUser(user);
+  if (allowed && !id && !tokoId) return <Navigate to={"/toko/" + allowed + "/penjualan"} replace />;
+  if (allowed && storeId(id ?? tokoId) !== allowed) {
+    return <Navigate to={"/toko/" + allowed} replace />;
+  }
+  return children;
+}
+
+function TokoWrapper({ user }) {
+  const { id } = useParams();
+  const tokoId = storeId(id);
+  if (!tokoId) return <Navigate to="/dashboard" replace />;
+
+  if (
+    user.role === "superadmin" ||
+    user.role === "admin" ||
+    user.role?.startsWith("spv_toko")
+  )
+    return <DashboardToko tokoId={tokoId} user={user} />;
+
+  if (user.role?.startsWith("pic_toko")) {
+    const allowed = getAllowedTokoIdFromUser(user) ?? 1;
+    if (allowed !== tokoId) return <Navigate to={`/toko/${allowed}`} replace />;
+    return <DashboardToko tokoId={tokoId} user={user} />;
+  }
+
+  return <Navigate to="/dashboard" replace />;
+}
+
+/* ===========================
+            MAIN APP
+=========================== */
 export default function App() {
-  /* ===== Session user ===== */
+  if (firebaseError) return (
+    <main className="min-h-screen grid place-items-center p-6 bg-slate-50">
+      <div role="alert" className="max-w-md rounded-xl bg-white p-6 shadow">
+        <h1 className="font-bold text-xl">Koneksi Firebase belum siap</h1>
+        <p className="mt-2">{firebaseError}</p>
+      </div>
+    </main>
+  );
+  return <InventoryApp />;
+}
+
+function InventoryApp() {
+  /* Session user */
   const [user, setUser] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem("user"));
+      return auth ? null : JSON.parse(localStorage.getItem("user"));
     } catch {
       return null;
     }
   });
+  const canManage = ["admin", "superadmin"].includes(user?.role);
 
+  const [status, setStatus] = useState("");
+  const logout = useCallback(async () => {
+    if (auth) await signOut();
+    clearSession();
+    setUser(null);
+  }, []);
+  useAutoLogout(logout);
   useEffect(() => {
-    if (user) localStorage.setItem("user", JSON.stringify(user));
-    else localStorage.removeItem("user");
+    if (auth) return observeSession(account => {
+      if (account && !localStorage.getItem("SESSION_EXPIRE")) startSession();
+      setUser(account);
+    }, setStatus);
+  }, []);
+
+  /* persist login session */
+  useEffect(() => {
+    if (!user || user.role === "pending") {
+      localStorage.removeItem("user");
+      localStorage.removeItem("userLogin");
+      localStorage.removeItem("ROLE_USER");
+      localStorage.removeItem("TOKO_LOGIN");
+      return;
+    }
+    const profile = JSON.stringify(user);
+    localStorage.setItem("user", profile);
+    localStorage.setItem("userLogin", profile);
+    localStorage.setItem("ROLE_USER", user.role);
+    if (user.toko) localStorage.setItem("TOKO_LOGIN", TOKO_LABELS[user.toko] || "");
+    else localStorage.removeItem("TOKO_LOGIN");
   }, [user]);
 
-  const handleLogin = (u) => setUser(u);
-  const handleLogout = () => setUser(null);
-
-  /* ===== Sumber data user ===== */
-  const [users, setUsers] = useState(() => {
-    try {
-      const ls = JSON.parse(localStorage.getItem("users"));
-      return Array.isArray(ls) && ls.length ? ls : defaultUsers;
-    } catch {
-      return defaultUsers;
-    }
-  });
-
-  useEffect(() => {
-    localStorage.setItem("users", JSON.stringify(users));
-  }, [users]);
-
-  const addUser = (newUser) => {
-    setUsers((prev) => {
-      if (prev.some((u) => u.username === newUser.username)) return prev;
-      return [...prev, newUser];
-    });
-  };
-
-  /* ===== Data toko (memo) ===== */
-  const tokoData = useMemo(() => initialTokoData, []);
-
-  /* ===== Guards untuk halaman /toko/:id (dashboard & stock by toko) ===== */
-  const TokoGuard = ({ id }) => {
-    const tokoId = Number(id);
-
-    // Admin/superadmin: bebas lihat toko mana pun
-    if (user?.role === "superadmin" || user?.role === "admin") {
-      return (
-        <DashboardToko
-          user={user}
-          tokoId={tokoId}
-          initialData={tokoData[tokoId]}
-        />
-      );
-    }
-
-    // PIC toko: hanya boleh ke tokonya
-    if (user?.role?.startsWith("pic_toko")) {
-      const allowed = getAllowedTokoIdFromUser(user) ?? 1;
-      if (allowed !== tokoId)
-        return <Navigate to={`/toko/${allowed}`} replace />;
-      return (
-        <DashboardToko
-          user={user}
-          tokoId={tokoId}
-          initialData={tokoData[tokoId]}
-        />
-      );
-    }
-
-    // Lainnya diarahkan ke dashboard
-    return <Navigate to="/dashboard" replace />;
-  };
-
-  const TokoRoute = () => {
-    const { id } = useParams();
-    return <TokoGuard id={id} />;
-  };
-
-  const GuardedAccessories = () => {
-    const { id } = useParams();
-    const tokoId = Number(id);
-
-    if (user?.role === "superadmin" || user?.role === "admin")
-      return <StockAccessories />;
-
-    if (user?.role?.startsWith("pic_toko")) {
-      const allowed = getAllowedTokoIdFromUser(user) ?? 1;
-      if (allowed !== tokoId)
-        return <Navigate to={`/toko/${allowed}`} replace />;
-      return <StockAccessories />;
-    }
-    return <Navigate to="/dashboard" replace />;
-  };
-
-  const GuardedHandphone = () => {
-    const { id } = useParams();
-    const tokoId = Number(id);
-
-    if (user?.role === "superadmin" || user?.role === "admin")
-      return <StockHandphone />;
-
-    if (user?.role?.startsWith("pic_toko")) {
-      const allowed = getAllowedTokoIdFromUser(user) ?? 1;
-      if (allowed !== tokoId)
-        return <Navigate to={`/toko/${allowed}`} replace />;
-      return <StockHandphone />;
-    }
-    return <Navigate to="/dashboard" replace />;
-  };
-
-  const GuardedMotor = () => {
-    const { id } = useParams();
-    const tokoId = Number(id);
-
-    if (user?.role === "superadmin" || user?.role === "admin")
-      return <StockMotorListrik />;
-
-    if (user?.role?.startsWith("pic_toko")) {
-      const allowed = getAllowedTokoIdFromUser(user) ?? 1;
-      if (allowed !== tokoId)
-        return <Navigate to={`/toko/${allowed}`} replace />;
-      return <StockMotorListrik />;
-    }
-    return <Navigate to="/dashboard" replace />;
-  };
+  const handleLogin = (u) => { startSession(); setUser(u); };
+  const handleLogout = logout;
 
   return (
-    <Router>
-      {!user ? (
-        /* ===== Belum login ===== */
-        <Routes>
-          <Route
-            path="/"
-            element={<Login onLogin={handleLogin} users={users} />}
-          />
-          <Route path="/register" element={<Register addUser={addUser} />} />
-          <Route path="*" element={<Navigate to="/" />} />
-        </Routes>
-      ) : (
-        /* ===== Sudah login ===== */
-        <div className="flex h-screen overflow-hidden">
-          <Sidebar role={user.role} toko={user.toko} onLogout={handleLogout} />
-          <div className="flex-1 min-w-0 flex flex-col">
-            <Navbar user={user} onLogout={handleLogout} />
-            <main className="flex-1 min-w-0 overflow-y-auto p-4">
-              <Routes>
-                <Route path="/" element={<Navigate to="/dashboard" />} />
+    <GlobalSearchProvider>
+      <Router>
+        {emulatorAvailable && !user && <div className="text-center bg-slate-100 text-sm py-2">
+          {localMode ? "Mode uji · Akun hanya bisa masuk di emulator. " : "Firebase online · inventory-toko-7d94b "}
+          <a className="text-indigo-700 underline" href={window.location.pathname + (localMode ? "?mode=online" : "?mode=demo")}>
+            {localMode ? "Gunakan Firebase online" : "Buka emulator untuk uji lokal"}
+          </a>
+        </div>}
+        {status && <div role="status" className="fixed top-2 left-1/2 -translate-x-1/2 z-[9999] bg-slate-900 text-white rounded-lg px-4 py-2">{status}</div>}
+        {user?.role === "pending" ? (
+          <main className="min-h-screen grid place-items-center p-4">
+            <section className="w-full max-w-md space-y-4 rounded-2xl shadow-xl p-6">
+              <h1 className="text-xl font-bold">{user.denied ? "Menunggu akses toko" : "Akses belum dapat diperiksa"}</h1>
+              <p className="break-all">Anda masuk sebagai {user.username}.</p>
+              {user.request?.toko ? <p>Menunggu persetujuan Superadmin untuk {TOKO_LABELS[user.request.toko]}.</p> :
+                user.retryProfile ? <div role="alert">Akun sudah dibuat, tetapi profil toko belum tersimpan.{" "}
+                  <button className="text-indigo-700 underline" onClick={() =>
+                    saveStaffProfile(auth.currentUser, user.retryProfile).catch(() => window.alert("Gagal menyimpan profil. Periksa koneksi dan izin database."))}>
+                    Simpan ulang profil
+                  </button>
+                </div> : user.denied && <p>Akses belum diberikan. Maksimal tiga akun superadmin dapat mengakses dashboard.</p>}
+              <code className="block break-all bg-slate-100 p-3 rounded">{user.uid}</code>
+              <button className="bg-indigo-600 rounded-lg text-white py-2 px-4" onClick={() => window.location.reload()}>Periksa lagi</button>
+              <button className="ml-4 text-indigo-700" onClick={logout}>Keluar</button>
+            </section>
+          </main>
+        ) : user?.storeKey ? (
+          <Routes>
+            <Route path={"/toko/" + user.toko} element={<StoreWorkspace key={user.uid + user.storeKey} user={user} logout={logout} />} />
+            <Route path="*" element={<Navigate to={"/toko/" + user.toko} replace />} />
+          </Routes>
+        ) : !user ? (
+          /* ======================== LOGIN MODE ========================= */
+          <Routes>
+            <Route
+              path="/"
+              element={<Login authenticate={auth ? login : null} onLogin={handleLogin} />}
+            />
+            <Route path="/register" element={<Register register={register} local={localMode} />} />
+            <Route path="*" element={<Navigate to="/" />} />
+          </Routes>
+        ) : (
+          /* ======================== LOGGED IN MODE ===================== */
+          <div className="flex h-screen overflow-hidden">
+            <Sidebar
+              role={user.role}
+              toko={user.toko}
+              onLogout={handleLogout}
+            />
 
-                {/* Dashboard utama (pusat) */}
-                <Route
-                  path="/dashboard"
-                  element={
-                    <ProtectedRoute
-                      allowedRoles={["superadmin", "admin", "pic_toko"]}
-                    >
-                      <Dashboard user={user} />
-                    </ProtectedRoute>
-                  }
-                />
+            <div className="flex-1 flex flex-col min-w-0">
+              <Navbar user={user} onLogout={handleLogout} />
 
-                {/* Dashboard per toko (guard PIC → hanya tokonya) */}
-                <Route
-                  path="/toko/:id"
-                  element={
-                    <ProtectedRoute
-                      allowedRoles={["superadmin", "admin", "pic_toko"]}
-                    >
-                      <TokoRoute />
-                    </ProtectedRoute>
-                  }
-                />
+              <main className="flex-1 overflow-y-auto p-4">
+                <Routes>
+                  <Route
+                    path="/"
+                    element={
+                      user?.role?.startsWith("pic_toko") ? (
+                        <Navigate
+                          to={`/toko/${getAllowedTokoIdFromUser(user)}`}
+                          replace
+                        />
+                      ) : (
+                        <Navigate to="/dashboard" replace />
+                      )
+                    }
+                  />
 
-                {/* Stok per toko */}
-                <Route
-                  path="/toko/:id/stock-accessories"
-                  element={
-                    <ProtectedRoute
-                      allowedRoles={["superadmin", "admin", "pic_toko"]}
-                    >
-                      <GuardedAccessories />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/toko/:id/stock-handphone"
-                  element={
-                    <ProtectedRoute
-                      allowedRoles={["superadmin", "admin", "pic_toko"]}
-                    >
-                      <GuardedHandphone />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/toko/:id/stock-motor-listrik"
-                  element={
-                    <ProtectedRoute
-                      allowedRoles={["superadmin", "admin", "pic_toko"]}
-                    >
-                      <GuardedMotor />
-                    </ProtectedRoute>
-                  }
-                />
+                  {/* Dashboard pusat realtime */}
+                  <Route
+                    path="/dashboard"
+                    element={
+                      user?.role?.startsWith("pic_toko") ? (
+                        <Navigate
+                          to={`/toko/${getAllowedTokoIdFromUser(user)}`}
+                          replace
+                        />
+                      ) : (
+                        <ProtectedRoute
+                          allowedRoles={["superadmin", "admin", "spv_toko"]}
+                        >
+                          <Dashboard user={user} />
+                        </ProtectedRoute>
+                      )
+                    }
+                  />
 
-                {/* Modul khusus superadmin/admin */}
-                <Route
-                  path="/user-management"
-                  element={
-                    <ProtectedRoute allowedRoles={["superadmin", "admin"]}>
-                      <UserManagement />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/sales-report"
-                  element={
-                    <ProtectedRoute allowedRoles={["superadmin", "admin"]}>
-                      <SalesReport />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/inventory-report"
-                  element={
-                    <ProtectedRoute allowedRoles={["superadmin", "admin"]}>
-                      <InventoryReport />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/pembelian-produk-pusat"
-                  element={
-                    <ProtectedRoute allowedRoles={["superadmin", "admin"]}>
-                      <PembelianProdukPusat user={user} />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/finance-report"
-                  element={
-                    <ProtectedRoute allowedRoles={["superadmin", "admin"]}>
-                      <FinanceReport />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/finance-report-monthly"
-                  element={
-                    <ProtectedRoute allowedRoles={["superadmin", "admin"]}>
-                      <FinanceReportMonthly />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/products"
-                  element={
-                    <ProtectedRoute allowedRoles={["superadmin", "admin"]}>
-                      <Products />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/data-management"
-                  element={
-                    <ProtectedRoute allowedRoles={["superadmin", "admin"]}>
-                      <DataManagement />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/transfer-barang-pusat"
-                  element={
-                    <ProtectedRoute allowedRoles={["superadmin"]}>
-                      <TransferBarangPusat />
-                    </ProtectedRoute>
-                  }
-                />
+                  {/* Dashboard Toko - Realtime per toko */}
+                  <Route
+                    path="/toko/:id"
+                    element={
+                      <ProtectedRoute
+                        allowedRoles={[
+                          "superadmin",
+                          "admin",
+                          "pic_toko",
+                          "spv_toko",
+                        ]}
+                      >
+                        <TokoWrapper user={user} />
+                      </ProtectedRoute>
+                    }
+                  />
 
-                {/* Modul yang juga boleh untuk PIC (sesuai kebutuhan Anda bisa longgarkan) */}
-                <Route
-                  path="/service-handphone"
-                  element={
-                    <ProtectedRoute
-                      allowedRoles={["superadmin", "admin", "pic_toko"]}
-                    >
-                      <ServiceHandphone user={user} />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/service-motor-listrik"
-                  element={
-                    <ProtectedRoute
-                      allowedRoles={["superadmin", "admin", "pic_toko"]}
-                    >
-                      <ServiceMotorListrik user={user} />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/surat-jalan"
-                  element={
-                    <ProtectedRoute
-                      allowedRoles={["superadmin", "admin", "pic_toko"]}
-                    >
-                      <SuratJalan />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/invoice"
-                  element={
-                    <ProtectedRoute
-                      allowedRoles={["superadmin", "admin", "pic_toko"]}
-                    >
-                      <Invoice />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/struk-penjualan"
-                  element={
-                    <ProtectedRoute
-                      allowedRoles={["superadmin", "admin", "pic_toko"]}
-                    >
-                      <StrukPenjualan />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/struk-penjualan-imei"
-                  element={
-                    <ProtectedRoute
-                      allowedRoles={["superadmin", "admin", "pic_toko"]}
-                    >
-                      <StrukPenjualanIMEI />
-                    </ProtectedRoute>
-                  }
-                />
+                  {/* Modul per toko */}
+                  <Route path="/penjualan" element={<StorePage user={user}><CardPenjualanToko /></StorePage>} />
+                  <Route
+                    path="/toko/:tokoId/penjualan"
+                    element={<StorePage user={user}><CardPenjualanToko /></StorePage>}
+                  />
+                  <Route path="/laporan-retur" element={<RefundReport />} />
+                  <Route
+                    path="/print/cetak-invoice-penjualan"
+                    element={<CetakInvoicePenjualan />}
+                  />
+                  <Route
+                    path="/toko/:tokoId/stock-opname"
+                    element={<StorePage user={user}><CardStockOpnameToko /></StorePage>}
+                  />
+                  <Route
+                    path="/toko/:tokoId/transfer-gudang"
+                    element={<StorePage user={user}><CardTransferGudangToko /></StorePage>}
+                  />
 
-                {/* (Opsional) Modul penjualan pusat — saat ini khusus admin/superadmin */}
-                <Route
-                  path="/penjualan-handphone"
-                  element={
-                    <ProtectedRoute allowedRoles={["superadmin", "admin"]}>
-                      <PenjualanHandphone />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/penjualan-motor-listrik"
-                  element={
-                    <ProtectedRoute allowedRoles={["superadmin", "admin"]}>
-                      <PenjualanMotorListrik />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/input-penjualan"
-                  element={
-                    <ProtectedRoute allowedRoles={["superadmin", "admin"]}>
-                      <InputPenjualan />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/accessories"
-                  element={
-                    <ProtectedRoute allowedRoles={["superadmin", "admin"]}>
-                      <PenjualanAccessories />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/modul-sparepart"
-                  element={
-                    <ProtectedRoute
-                      allowedRoles={["superadmin", "admin", "pic_toko"]}
-                    >
-                      <Sperpar />
-                    </ProtectedRoute>
-                  }
-                />
+                  {/* Management User */}
+                  <Route
+                    path="/user-management"
+                    element={
+                      <ProtectedRoute allowedRoles={["superadmin"]}>
+                        <UserManagement />
+                      </ProtectedRoute>
+                    }
+                  />
 
-                {/* Fallback */}
-                <Route
-                  path="*"
-                  element={<Navigate to="/dashboard" replace />}
-                />
-              </Routes>
-            </main>
+                  {/* Reports */}
+                  <Route path="/sales-report" element={<SalesReport />} />
+                  <Route
+                    path="/inventory-report"
+                    element={<InventoryReport />}
+                  />
+                  <Route
+                    path="/laporan-summary-transfer"
+                    element={<SummaryTransferReport />}
+                  />
+                  <Route
+                    path="/surat-jalan/:id"
+                    element={<PrintSuratJalan />}
+                  />
+
+                  <Route
+                    path="/laporan-summary-pembelian"
+                    element={<SummaryPembelianReport />}
+                  />
+
+                  <Route
+                    path="/table/detail-stock-all-toko"
+                    element={<DetailStockAllToko />}
+                  />
+                  <Route
+                    path="/table/detail-stock-toko"
+                    element={<DetailStockToko />}
+                  />
+
+                  <Route path="/keuangan" element={<Navigate to="/finance-report" replace />} />
+                  <Route path="/finance-report" element={<FinanceReport />} />
+                  <Route
+                    path="/finance-report-monthly"
+                    element={<FinanceReportMonthly />}
+                  />
+                  <Route path="/stok-opname" element={<StockOpname />} />
+                  <Route
+                    path="/master-barang"
+                    element={
+                      !canManage ? <Navigate to="/dashboard" /> : <MasterBarang />
+                    }
+                  />
+                  <Route
+                    path="/master-pembelian"
+                    element={
+                      !canManage ? <Navigate to="/dashboard" /> : <MasterPembelian />
+                    }
+                  />
+
+                  {/* Master Penjualan – BARU */}
+                  <Route
+                    path="/master-payment"
+                    element={
+                      !canManage ? <Navigate to="/dashboard" /> : <MasterPayment />
+                    }
+                  />
+                  <Route
+                    path="/master-karyawan"
+                    element={
+                      !canManage ? <Navigate to="/dashboard" /> : <MasterKaryawan />
+                    }
+                  />
+
+                  {/* Produk */}
+                  <Route path="/products" element={<Products />} />
+
+                  {/* MASTER MANAGEMENT */}
+                  <Route
+                    path="/data-management"
+                    element={
+                      !canManage ? <Navigate to="/dashboard" /> : <DataManagement />
+                    }
+                  />
+
+                  {/* Cetak Faktur PRO MAX (halaman khusus) */}
+                  <Route path="/cetak-faktur" element={<CetakFaktur />} />
+
+                  {/* Invoice PRO MAX (utama) */}
+                  <Route path="/invoice" element={<Invoice />} />
+
+                  <Route
+                    path="/cetak-setoran-prepo"
+                    element={<CetakSetoranPrePo />}
+                  />
+
+                  {/* Alias tambahan untuk mode PRO & Preview */}
+                  <Route path="/invoice-pro" element={<Invoice />} />
+                  <Route path="/invoice-preview" element={<Invoice />} />
+
+                  <Route path="/struk-penjualan" element={<StrukPenjualan />} />
+                  <Route
+                    path="/struk-penjualan-imei"
+                    element={<StrukPenjualanIMEI />}
+                  />
+
+                  {/* Service */}
+                  <Route
+                    path="/service-handphone"
+                    element={<ServiceHandphone user={user} />}
+                  />
+                  <Route
+                    path="/service-motor-listrik"
+                    element={<ServiceMotorListrik user={user} />}
+                  />
+
+                  {/* Penjualan */}
+                  <Route
+                    path="/penjualan-handphone"
+                    element={<PenjualanHandphone />}
+                  />
+                  <Route
+                    path="/penjualan-motor-listrik"
+                    element={<PenjualanMotorListrik />}
+                  />
+                  <Route
+                    path="/accessories"
+                    element={<PenjualanAccessories />}
+                  />
+                  <Route path="/input-penjualan" element={<InputPenjualan />} />
+
+                  {/* Sparepart */}
+                  <Route path="/modul-sparepart" element={<Sperpart />} />
+
+                  {/* ✨ Fitur Baru — Transfer Barang */}
+                  <Route path="/transfer-barang-pusat" element={<ProtectedRoute allowedRoles={["superadmin"]}><TransferBarangPusat /></ProtectedRoute>} />
+                  <Route path="/transfer-barang" element={<TransferBarang />} />
+
+                  {/* Stok */}
+                  <Route path="/toko/:id/stock-accessories" element={<StorePage user={user}><StockAccessories /></StorePage>} />
+                  <Route path="/toko/:id/stock-handphone" element={<StorePage user={user}><StockHandphone /></StorePage>} />
+                  <Route path="/toko/:id/stock-motor-listrik" element={<StorePage user={user}><StockMotorListrik /></StorePage>} />
+                  <Route
+                    path="/stock-accessories"
+                    element={<StockAccessories />}
+                  />
+                  <Route path="/stock-handphone" element={<StockHandphone />} />
+                  <Route
+                    path="/stock-motor-listrik"
+                    element={<StockMotorListrik />}
+                  />
+
+                  <Route
+                    path="/stock-accessories-pusat"
+                    element={<StockAccessoriesPusat />}
+                  />
+                  <Route
+                    path="/stock-handphone-pusat"
+                    element={<StockHandphonePusat />}
+                  />
+                  <Route
+                    path="/stock-motor-listrik-pusat"
+                    element={<StockMotorListrikPusat />}
+                  />
+
+                  {/* Fallback */}
+                  <Route
+                    path="*"
+                    element={<Navigate to="/dashboard" replace />}
+                  />
+                </Routes>
+              </main>
+            </div>
           </div>
-        </div>
-      )}
-    </Router>
+        )}
+      </Router>
+    </GlobalSearchProvider>
   );
 }

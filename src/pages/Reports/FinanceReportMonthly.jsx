@@ -1,3 +1,4 @@
+import { storage as inventoryStorage } from "../../lib/inventory";
 // src/pages/Reports/FinanceReportMonthly.jsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
@@ -52,7 +53,7 @@ function parseXlsxDate(v) {
 const LS_KEY = "KEUANGAN_SETORAN_V1";
 function loadRows() {
   try {
-    const raw = localStorage.getItem(LS_KEY);
+    const raw = inventoryStorage.getItem(LS_KEY);
     const arr = JSON.parse(raw || "[]");
     if (Array.isArray(arr)) return arr;
     return [];
@@ -61,7 +62,7 @@ function loadRows() {
   }
 }
 function saveRows(rows) {
-  localStorage.setItem(LS_KEY, JSON.stringify(rows));
+  inventoryStorage.setItem(LS_KEY, JSON.stringify(rows));
 }
 
 /* ============== Import normalizer (sama dgn halaman harian) ============== */
@@ -437,7 +438,7 @@ export default function FinanceReportMonthly() {
       </div>
 
       <p className="text-xs text-slate-500">
-        Data diambil dari <code>localStorage</code> key <code>{LS_KEY}</code> (sama dengan halaman
+        Data diambil dari penyimpanan inventaris (sama dengan halaman
         harian). Import menerima header fleksibel: <em>Tanggal, Toko, Kategori, Jumlah, ...</em>
       </p>
     </div>

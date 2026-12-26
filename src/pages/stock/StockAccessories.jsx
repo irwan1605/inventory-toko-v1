@@ -1,3 +1,4 @@
+import { storage as inventoryStorage } from "../../lib/inventory";
 // src/pages/stock/StockAccessories.jsx
 import React, { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
@@ -33,7 +34,7 @@ const makeKey = (row) => {
 
 function readLocalMap() {
   try {
-    const raw = localStorage.getItem(LOCAL_KEY);
+    const raw = inventoryStorage.getItem(LOCAL_KEY);
     return raw ? JSON.parse(raw) : {};
   } catch {
     return {};
@@ -41,7 +42,7 @@ function readLocalMap() {
 }
 function writeLocalMap(map) {
   try {
-    localStorage.setItem(LOCAL_KEY, JSON.stringify(map));
+    inventoryStorage.setItem(LOCAL_KEY, JSON.stringify(map));
   } catch {}
 }
 

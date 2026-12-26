@@ -1,3 +1,4 @@
+import { storage as inventoryStorage } from "../lib/inventory";
 // src/pages/PenjualanHandphone.jsx
 import React, { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
@@ -135,7 +136,7 @@ export default function PenjualanHandphone() {
 
   const [rows, setRows] = useState(() => {
     try {
-      const raw = JSON.parse(localStorage.getItem(LS_KEY));
+      const raw = JSON.parse(inventoryStorage.getItem(LS_KEY));
       if (Array.isArray(raw)) return raw;
       return [];
     } catch {
@@ -144,7 +145,7 @@ export default function PenjualanHandphone() {
   });
 
   useEffect(() => {
-    localStorage.setItem(LS_KEY, JSON.stringify(rows));
+    inventoryStorage.setItem(LS_KEY, JSON.stringify(rows));
   }, [rows]);
 
   /* ---------- filter & search ---------- */

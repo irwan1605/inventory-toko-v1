@@ -1,3 +1,4 @@
+import { storage as inventoryStorage } from "../lib/inventory";
 // src/pages/Sperpar.jsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
@@ -159,7 +160,7 @@ export default function Sperpar() {
 
   // ===== Initial load: localStorage -> JSON -> Excel =====
   useEffect(() => {
-    const ls = localStorage.getItem(LS_KEY);
+    const ls = inventoryStorage.getItem(LS_KEY);
     if (ls) {
       try {
         const parsed = JSON.parse(ls);
@@ -183,7 +184,7 @@ export default function Sperpar() {
         const data = await r.json();
         const mapped = data.map(mapRow);
         setRows(mapped);
-        localStorage.setItem(LS_KEY, JSON.stringify(mapped));
+        inventoryStorage.setItem(LS_KEY, JSON.stringify(mapped));
         return;
       } catch {}
       // Excel (sparpart.xlsx -> sparepart.xlsx)
@@ -196,7 +197,7 @@ export default function Sperpar() {
           const json = XLSX.utils.sheet_to_json(sheet, { defval: "" });
           const mapped = json.map(mapRow);
           setRows(mapped);
-          localStorage.setItem(LS_KEY, JSON.stringify(mapped));
+          inventoryStorage.setItem(LS_KEY, JSON.stringify(mapped));
           return;
         } catch {}
       }
@@ -207,7 +208,7 @@ export default function Sperpar() {
 
   // Persist changes
   useEffect(() => {
-    localStorage.setItem(LS_KEY, JSON.stringify(rows));
+    inventoryStorage.setItem(LS_KEY, JSON.stringify(rows));
   }, [rows]);
 
   // ===== Options (dropdown) dari data =====
@@ -460,7 +461,7 @@ export default function Sperpar() {
           <button
             className="inline-flex items-center gap-2 px-3 py-1 rounded bg-slate-800 text-white"
             onClick={() => {
-              localStorage.removeItem(LS_KEY);
+              inventoryStorage.removeItem(LS_KEY);
               window.location.reload();
             }}
             title="Muat ulang dari file sumber (JSON/Excel)"

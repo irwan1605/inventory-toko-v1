@@ -1,0 +1,1522 @@
+// src/pages/DashboardToko.jsx
+import React, { useEffect, useMemo, useState, useRef } from "react";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
+import {
+  FaStore,
+  FaShoppingCart,
+  FaBoxes,
+  FaExchangeAlt,
+  FaSun,
+  FaMoon,
+  FaSearch,
+  FaFileExcel,
+  FaCashRegister,
+} from "react-icons/fa";
+
+import DetailStockToko from "./table/DetailStockToko";
+import {
+  listenAllTransaksiCached,
+  listenDetailStockCached,
+  listenMasterBarangCached,
+} from "../services/FirebaseCache";
+import { buildFinalStockRows } from "../utils/buildFinalStockRows";
+import { exportStockExcel } from "../utils/stock/exportStockExcel";
+import { filterExportRows } from "../utils/stock/filterExportRows";
+import { filterRefundSoldRows } from "../features/Refund/BarangRefund";
+
+import { buildDashboardStockRows } from "../utils/stock/buildDashboardStockRows";
+import { sortStockTransactions } from "../utils/stock/stockTransactionOrder";
+
+import * as XLSX from "xlsx";
+
+// ======================= KONSTAN =======================
+const TOKO_LIST = [
+  { id: "1", tokoName: "CILANGKAP PUSAT", code: "cilangkap-pusat" },
+  { id: "2", tokoName: "CIBINONG", code: "cibinong" },
+  { id: "3", tokoName: "GAS ALAM", code: "gas-alam" },
+  { id: "4", tokoName: "CITEUREUP", code: "citeureup" },
+  { id: "5", tokoName: "MARKETPLACE", code: "marketplace" },
+  { id: "6", tokoName: "METLAND 1", code: "metland-1" },
+  { id: "7", tokoName: "METLAND 2", code: "metland-2" },
+  { id: "8", tokoName: "PITARA", code: "pitara" },
+  { id: "9", tokoName: "KOTA WISATA", code: "kota-wisata" },
+  { id: "10", tokoName: "SAWANGAN", code: "sawangan" },
+  { id: "11", tokoName: "BENGKEL", code: "bengkel" },
+  { id: "12", tokoName: "CIBUBUR", code: "cibubur" },
+];
+
+const fmt = (n) => {
+  try {
+    return Number(n || 0).toLocaleString("id-ID");
+  } catch {
+    return String(n || "");
+  }
+};
+
+// ✅ KEY UNTUK SIMPAN TEMA
+const THEME_KEY = "DASHBOARD_TOKO_THEME";
+
+/* ======================
+   HELPER RUPIAH
+====================== */
+const rupiah = (n) =>
+  Number(n || 0).toLocaleString("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    minimumFractionDigits: 0,
+  });
+
+export default function DashboardToko(props) {
+  const params = useParams();
+  const tokoId = props.tokoId || params.tokoId || params.id;
+  const navigate = useNavigate();
+  // ======================= ROLE USER =======================
+  const sessionUser = useMemo(() => {
+    if (props.user) return props.user;
+    try {
+      return JSON.parse(
+        localStorage.getItem("user") ||
+          localStorage.getItem("userLogin") ||
+          "{}"
+      );
+    } catch {
+      return {};
+    }
+  }, [props.user]);
+  const roleUser = String(sessionUser.role || "").toLowerCase();
+  const isPicToko = roleUser.startsWith("pic_toko");
+  const DEV = process.env.NODE_ENV === "development";
+  const toko = TOKO_LIST.find((t) => t.id === String(tokoId));
+  const TOKO_AKTIF = toko?.tokoName || "";
+
+  const MAP_TOKO = {
+    1: "-OhxxxxCILANGKAP",
+    2: "-OhxxxxCIBINONG",
+    3: "-OhxxxxGASALAM",
+    4: "-OhxxxxCITEUREUP",
+    5: "-OhxxxxMARKETPLACE",
+    6: "-OhxxxxMETLAND1",
+    7: "-OhWcqjXukQ2kZ8SGwUV", // METLAND 2
+    8: "-OhxxxxPITARA",
+    9: "-OhxxxxKOTAWISATA",
+    10: "-OhxxxxSAWANGAN",
+    11: "-OhxxxxBENGKEL",
+    12: "-OhxxxxCIBUBUR",
+  };
+
+  const firebaseTokoId = MAP_TOKO[sessionUser.toko] || MAP_TOKO[tokoId];
+
+  // ✅ SIMPAN TOKO LOGIN & ROLE (UNTUK TRANSFER BARANG)
+  useEffect(() => {
+    if (toko?.tokoName) {
+      localStorage.setItem("TOKO_LOGIN", toko.tokoName);
+      localStorage.setItem(
+        "ROLE_USER",
+        localStorage.getItem("ROLE_USER") || "USER"
+      );
+    }
+  }, [toko]);
+
+  // ======================= STATE GLOBAL =======================
+  // ✅ DEFAULT LIGHT MODE (false) + akan dioverride oleh localStorage
+  const [isDark, setIsDark] = useState(false);
+
+  // ✅ LIST GLOBAL (HEMAT) UNTUK CHART PENJUALAN & STOK PER TOKO
+  // Data khusus toko diturunkan dari snapshot global dengan useMemo.
+  const [detailStock, setDetailStock] = useState({});
+  const [loadingStock, setLoadingStock] = useState(true);
+  const [searchStock, setSearchStock] = useState("");
+  const [dashboardSearch, setDashboardSearch] = useState("");
+  const { state } = useLocation();
+  const tableRef = useRef(null);
+  const namaToko = TOKO_AKTIF;
+
+  /* ======================
+     STATE
+  ====================== */
+  const [transaksi, setTransaksi] = useState([]);
+  const [masterBarang, setMasterBarang] = useState([]);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
+
+  /* ======================
+     REALTIME LISTENER
+  ====================== */
+  useEffect(() => {
+    const unsub1 = listenAllTransaksiCached((rows = []) => {
+      const safeRows = Array.isArray(rows) ? rows : [];
+      setTransaksi(safeRows);
+      setLoadingStock(false);
+    });
+    const unsub2 = listenMasterBarangCached((rows) =>
+      setMasterBarang(rows || [])
+    );
+
+    return () => {
+      unsub1 && unsub1();
+      unsub2 && unsub2();
+    };
+  }, [firebaseTokoId, tokoId, TOKO_AKTIF]);
+
+  const transaksiToko = useMemo(() => {
+    const activeName = String(TOKO_AKTIF || "").trim().toUpperCase();
+    return transaksi.filter((row) => {
+      const rowTokoId = String(row?.tokoId || "");
+      const rowTokoName = String(row?.NAMA_TOKO || row?.TOKO || "")
+        .trim()
+        .toUpperCase();
+      return (
+        rowTokoId === String(firebaseTokoId || "") ||
+        rowTokoId === String(tokoId || "") ||
+        rowTokoName === activeName
+      );
+    });
+  }, [transaksi, firebaseTokoId, tokoId, TOKO_AKTIF]);
+
+  const stockToko = useMemo(
+    () =>
+      transaksiToko.filter((row) => {
+        const status = String(row?.STATUS || "").toUpperCase();
+        const metode = String(row?.PAYMENT_METODE || "").toUpperCase();
+        return (
+          ["PEMBELIAN", "TRANSFER_MASUK", "REFUND"].includes(metode) &&
+          status === "APPROVED"
+        );
+      }),
+    [transaksiToko]
+  );
+
+  // ===============================
+  // 🔥 DETAIL STOCK REALTIME
+  // ===============================
+  useEffect(() => {
+    const unsub = listenDetailStockCached(setDetailStock);
+
+    return () => unsub();
+  }, []);
+
+  // ======================= LAPORAN VOID & RETURN =======================
+  const [laporanVoid, setLaporanVoid] = useState([]);
+  const [laporanReturn, setLaporanReturn] = useState([]);
+
+  // Penjualan cepat via IMEI
+  const [searchImei, setSearchImei] = useState("");
+  const [quickItems, setQuickItems] = useState([]);
+
+  // ======================= CHART VOID & RETURN PER TOKO =======================
+  // eslint-disable-next-line no-unused-vars
+  const dataChartVoidReturn = useMemo(() => {
+    const map = {};
+    TOKO_LIST.forEach((t) => {
+      map[t.tokoName] = { VOID: 0, RETURN: 0 };
+    });
+
+    (transaksi || []).forEach((x) => {
+      const tokoName = x.NAMA_TOKO;
+      const total = Number(x.TOTAL || x.HARGA_UNIT || 0);
+
+      if (!map[tokoName]) return;
+
+      if ((x.STATUS || "").toUpperCase() === "VOID") {
+        map[tokoName].VOID += total;
+      }
+
+      if ((x.STATUS || "").toUpperCase() === "RETURN") {
+        map[tokoName].RETURN += total;
+      }
+    });
+
+    return Object.entries(map).map(([tokoName, val]) => ({
+      tokoName,
+      VOID: val.VOID,
+      RETURN: val.RETURN,
+    }));
+  }, [transaksi]);
+
+  // ======================= DRAFT STORAGE (ANTI HILANG SAAT REFRESH) =======================
+  const DRAFT_KEY = `DASHBOARD_DRAFT_TOKO_${tokoId}`;
+
+  // Load draft saat pertama render
+
+  // ======================= THEME PERSIST (TIDAK BERUBAH SAAT REFRESH) =======================
+  useEffect(() => {
+    const savedTheme = localStorage.getItem(THEME_KEY);
+    if (savedTheme === "dark") setIsDark(true);
+    if (savedTheme === "light") setIsDark(false);
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem(THEME_KEY, isDark ? "dark" : "light");
+  }, [isDark]);
+
+  const normalize = (v) =>
+    String(v || "")
+      .trim()
+      .toUpperCase();
+
+  const normalizeImei = (imei) =>
+    String(imei || "")
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, "");
+
+  const normalizeText = (v) =>
+    String(v || "")
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, " ");
+
+  const isApproved = (t) => String(t.STATUS || "").toUpperCase() === "APPROVED";
+  const sortedTransaksi = useMemo(
+    () => sortStockTransactions(transaksi),
+    [transaksi]
+  );
+
+  // ===============================
+  // 🔥 SUPPLIER LOOKUP UNIVERSAL
+  // ===============================
+  const supplierLookup = useMemo(() => {
+    const map = {};
+
+    // ======================================
+    // 🔥 SORT TRANSAKSI TERLAMA → TERBARU
+    // ======================================
+    const sorted = sortedTransaksi;
+
+    sorted.forEach((t) => {
+      if (String(t.STATUS || "").toUpperCase() !== "APPROVED") {
+        return;
+      }
+
+      if (!t.NAMA_BARANG || !t.NAMA_BRAND) {
+        return;
+      }
+
+      const metode = String(t.PAYMENT_METODE || "").toUpperCase();
+
+      // ======================================
+      // 🔥 HANYA DARI PEMBELIAN ASLI
+      // ======================================
+      if (metode !== "PEMBELIAN") {
+        return;
+      }
+
+      const supplier = t.NAMA_SUPPLIER || t.SUPPLIER || t.namaSupplier || "";
+
+      // ======================================
+      // 🔥 IMEI
+      // ======================================
+      if (t.IMEI) {
+        const imeiKey = normalizeImei(t.IMEI);
+
+        // SIMPAN SUPPLIER AWAL
+        if (!map[imeiKey]) {
+          map[imeiKey] = supplier;
+        }
+      }
+
+      // ======================================
+      // 🔥 NON IMEI
+      // ======================================
+      const cleanImei = normalizeImei(t.IMEI);
+
+      const isNonImei =
+        !cleanImei || cleanImei === "NONIMEI" || cleanImei === "NON-IMEI";
+
+      if (isNonImei) {
+        const skuKey = `${normalize(t.NAMA_TOKO)}|${normalizeText(
+          t.NAMA_BRAND
+        )}|${normalizeText(t.NAMA_BARANG)}`;
+
+        // ======================================
+        // 🔥 GLOBAL FALLBACK
+        // ======================================
+        const globalSkuKey = `${normalizeText(t.NAMA_BRAND)}|${normalizeText(
+          t.NAMA_BARANG
+        )}`;
+
+        // ======================================
+        // 🔥 SEMUA TRANSAKSI STOCK
+        // ======================================
+        if (
+          [
+            "PEMBELIAN",
+            "TRANSFER_MASUK",
+            "TRANSFER_KELUAR",
+            "REFUND",
+            "RETUR",
+            "TRANSFER_REJECT",
+          ].includes(metode)
+        ) {
+          // ======================================
+          // 🔥 TOKO KEY
+          // ======================================
+          if (!map[skuKey]) {
+            map[skuKey] = supplier;
+          }
+
+          // ======================================
+          // 🔥 GLOBAL KEY
+          // ======================================
+          if (!map[globalSkuKey]) {
+            map[globalSkuKey] = supplier;
+          }
+        }
+      }
+    });
+
+    return map;
+  }, [sortedTransaksi]);
+
+  // ======================= SUMMARY DASHBOARD TOKO =======================
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  // 🔥 FILTER HANYA PENJUALAN TOKO INI
+  const penjualanToko = useMemo(() => {
+    return (transaksiToko || []).filter(
+      (x) => String(x.PAYMENT_METODE || "").toUpperCase() === "PENJUALAN"
+    );
+  }, [transaksiToko]);
+
+  // 1️⃣ INFORMASI OMSET PEMBELIAN STOK
+  const totalOmsetPembelian = useMemo(() => {
+    return (transaksiToko || [])
+      .filter(
+        (x) =>
+          String(x.PAYMENT_METODE || "").toUpperCase() === "PEMBELIAN" &&
+          String(x.STATUS || "").toUpperCase() === "APPROVED"
+      )
+      .reduce((s, x) => s + Number(x.TOTAL || x.HARGA_UNIT || 0), 0);
+  }, [transaksiToko]);
+
+  // 2️⃣ TOTAL TRANSAKSI BERHASIL (INVOICE UNIK)
+  const totalTransaksiBerhasil = useMemo(() => {
+    const map = {};
+    penjualanToko.forEach((trx) => {
+      if (String(trx.STATUS).toUpperCase() !== "APPROVED") return;
+      const inv = String(trx.NO_INVOICE || "").trim();
+      if (inv) map[inv] = true;
+    });
+    return Object.keys(map).length;
+  }, [penjualanToko]);
+
+  // 3️⃣ TRANSAKSI PENDING
+  const totalPending = useMemo(() => {
+    return penjualanToko.filter(
+      (x) => String(x.STATUS).toUpperCase() === "PENDING"
+    ).length;
+  }, [penjualanToko]);
+
+  // 4️⃣ PENJUALAN HARI INI
+  const totalPenjualanHariIni = useMemo(() => {
+    return penjualanToko
+      .filter((x) => {
+        if (!x.TANGGAL_TRANSAKSI) return false;
+        return x.TANGGAL_TRANSAKSI.slice(0, 10) === todayStr;
+      })
+      .filter((x) => String(x.STATUS).toUpperCase() === "APPROVED")
+      .reduce((s, x) => s + Number(x.TOTAL || 0), 0);
+  }, [penjualanToko, todayStr]);
+
+  // 5️⃣ TOTAL UNIT TERJUAL
+  const totalUnitTerjual = useMemo(() => {
+    return penjualanToko.length;
+  }, [penjualanToko]);
+
+  // 6️⃣ INFORMASI PIUTANG
+  const totalPiutang = useMemo(() => {
+    return penjualanToko.filter(
+      (x) =>
+        String(x.SYSTEM_PAYMENT || "").toUpperCase() === "PIUTANG" &&
+        String(x.STATUS || "").toUpperCase() === "APPROVED"
+    ).length;
+  }, [penjualanToko]);
+
+  /* ======================
+     MAP MASTER BARANG
+  ====================== */
+  const masterMap = useMemo(() => {
+    const map = {};
+    masterBarang.forEach((b) => {
+      if (!b.brand || !b.namaBarang) return;
+      const key = `${b.brand}|${b.namaBarang}`;
+      map[key] = {
+        hargaSRP: Number(b.harga?.srp ?? b.hargaSRP ?? 0),
+        hargaGrosir: Number(b.harga?.grosir ?? b.hargaGrosir ?? 0),
+        hargaReseller: Number(b.harga?.reseller ?? b.hargaReseller ?? 0),
+      };
+    });
+    return map;
+  }, [masterBarang]);
+
+  // ======================================
+  // 🔥 ACTIVE IMEI FINAL
+  // ======================================
+  const activeImeiSet = useMemo(() => {
+    const set = new Set();
+
+    transaksi.forEach((t) => {
+      if (!t?.IMEI) return;
+
+      const metode = String(t.PAYMENT_METODE || "").toUpperCase();
+
+      const status = String(t.STATUS || "").toUpperCase();
+
+      // ✅ hanya pembelian approved
+      if (metode === "PEMBELIAN" && status === "APPROVED") {
+        set.add(normalizeImei(t.IMEI));
+      }
+    });
+
+    return set;
+  }, [transaksi]);
+
+  // ======================================
+  // 🔥 IMEI TERJUAL FINAL
+  // ======================================
+  const imeiTerjual = useMemo(() => {
+    const soldSet = new Set();
+
+    transaksi.forEach((t) => {
+      if (!t?.IMEI) return;
+
+      const imei = normalizeImei(t.IMEI);
+
+      const metode = String(t.PAYMENT_METODE || "").toUpperCase();
+
+      const status = String(t.STATUS || "").toUpperCase();
+
+      if (!["APPROVED", "REFUND"].includes(status)) {
+        return;
+      }
+
+      // =========================
+      // PENJUALAN = HILANGKAN
+      // =========================
+      if (metode === "PENJUALAN") {
+        soldSet.add(imei);
+      }
+
+      // =========================
+      // REFUND = BALIKKAN
+      // =========================
+      if (metode === "REFUND") {
+        soldSet.delete(imei);
+      }
+    });
+
+    return soldSet;
+  }, [transaksi]);
+
+  // ======================================
+  // 🔥 IMEI REFUND ACTIVE
+  // ======================================
+  const refundAvailableSet = useMemo(() => {
+    const set = new Set();
+
+    const sorted = sortedTransaksi;
+
+    sorted.forEach((t) => {
+      if (!t?.IMEI) return;
+
+      const imei = normalizeImei(t.IMEI);
+
+      const metode = String(t.PAYMENT_METODE || "").toUpperCase();
+
+      const status = String(t.STATUS || "").toUpperCase();
+
+      if (!["APPROVED", "REFUND"].includes(status)) {
+        return;
+      }
+
+      // ======================================
+      // 🔥 REFUND MASUK STOCK
+      // ======================================
+      if (metode === "REFUND") {
+        set.add(imei);
+      }
+
+      // ======================================
+      // 🔥 SUDAH TERJUAL LAGI
+      // ======================================
+      if (metode === "PENJUALAN") {
+        set.delete(imei);
+      }
+
+      // ======================================
+      // 🔥 TRANSFER / OPNAME
+      // ======================================
+      if (["TRANSFER_KELUAR", "REJECT", "STOK OPNAME"].includes(metode)) {
+        set.delete(imei);
+      }
+    });
+
+    return set;
+  }, [sortedTransaksi]);
+
+  // ======================================
+  // 🔥 REFUND SUDAH TERJUAL
+  // ======================================
+  const refundSoldSet = useMemo(() => {
+    const set = new Set();
+
+    const refundMap = new Set();
+
+    transaksi.forEach((t) => {
+      const metode = String(t.PAYMENT_METODE || "").toUpperCase();
+
+      const status = String(t.STATUS || "").toUpperCase();
+
+      if (!["APPROVED", "REFUND"].includes(status)) {
+        return;
+      }
+
+      if (metode === "REFUND" && t.IMEI) {
+        refundMap.add(normalizeImei(t.IMEI));
+      }
+    });
+
+    transaksi.forEach((t) => {
+      const metode = String(t.PAYMENT_METODE || "").toUpperCase();
+
+      const status = String(t.STATUS || "").toUpperCase();
+
+      if (!["APPROVED", "REFUND"].includes(status)) {
+        return;
+      }
+
+      if (metode === "PENJUALAN" && t.IMEI) {
+        const clean = normalizeImei(t.IMEI);
+
+        if (refundMap.has(clean)) {
+          set.add(clean);
+        }
+      }
+    });
+
+    return set;
+  }, [transaksi]);
+
+  // ======================================
+  // 🔥 MASTER PEMBELIAN ACTIVE
+  // ======================================
+  const masterPembelianActiveMap = useMemo(() => {
+    const map = {};
+
+    transaksi.forEach((t) => {
+      const metode = String(t.PAYMENT_METODE || "").toUpperCase();
+
+      // ======================================
+      // 🔥 STOCK MASUK FINAL
+      // ======================================
+      if (
+        ![
+          "PEMBELIAN",
+          "TRANSFER_MASUK",
+          "REFUND",
+          "TRANSFER_REJECT",
+          "VOID OPNAME",
+        ].includes(metode)
+      ) {
+        return;
+      }
+
+      if (String(t.STATUS || "").toUpperCase() !== "APPROVED") {
+        return;
+      }
+
+      const imei = String(t.IMEI || "").trim();
+
+      // ======================================
+      // 🔥 IMEI
+      // ======================================
+      if (imei && normalizeImei(imei) !== "NON-IMEI") {
+        map[`IMEI_${normalizeImei(imei)}`] = {
+          tanggal: t.TANGGAL_TRANSAKSI || "-",
+
+          noDo: t.NO_INVOICE || "-",
+
+          supplier:
+            supplierLookup?.[imei] ||
+            supplierLookup?.[normalizeImei(t.IMEI)] ||
+            t.NAMA_SUPPLIER ||
+            "-",
+
+          namaToko: t.NAMA_TOKO || "-",
+
+          brand: t.NAMA_BRAND || "-",
+
+          barang: t.NAMA_BARANG || "-",
+
+          imei,
+
+          qty: 1,
+
+          statusBarang: "TERSEDIA",
+
+          keterangan: metode,
+        };
+      }
+
+      // ======================================
+      // 🔥 NON IMEI
+      // ======================================
+      if (!imei) {
+        const skuKey = `SKU_${normalizeText(t.NAMA_BRAND)}|${normalizeText(
+          t.NAMA_BARANG
+        )}`;
+        if (!map[skuKey]) {
+          map[skuKey] = {
+            tanggal: t.TANGGAL_TRANSAKSI || "-",
+
+            noDo: t.NO_SURAT_JALAN || t.NO_INVOICE || "-",
+
+            supplier:
+              supplierLookup?.[
+                `${normalize(t.NAMA_TOKO)}|${normalizeText(
+                  t.NAMA_BRAND
+                )}|${normalizeText(t.NAMA_BARANG)}`
+              ] ||
+              t.NAMA_SUPPLIER ||
+              "-",
+
+            namaToko: t.NAMA_TOKO || "-",
+
+            brand: t.NAMA_BRAND || "-",
+
+            barang: t.NAMA_BARANG || "-",
+
+            imei: "",
+
+            // ======================================
+            // 🔥 FIX TRANSFER NON IMEI
+            // ======================================
+            qty: [
+              "PEMBELIAN",
+              "TRANSFER_MASUK",
+              "REFUND",
+              "TRANSFER_REJECT",
+            ].includes(metode)
+              ? Math.abs(Number(t.QTY || 0))
+              : 0,
+
+            hargaSRP: masterMap?.[skuKey]?.hargaSRP || 0,
+
+            hargaGrosir: masterMap?.[skuKey]?.hargaGrosir || 0,
+
+            hargaReseller: masterMap?.[skuKey]?.hargaReseller || 0,
+
+            statusBarang:
+              metode === "TRANSFER_MASUK" ? "TRANSFER MASUK" : "TERSEDIA",
+
+            // ======================================
+            // 🔥 KETERANGAN FINAL
+            // ======================================
+            keterangan:
+              metode === "TRANSFER_MASUK" ? "TRANSFER BARANG" : metode,
+          };
+        } else {
+          map[skuKey].qty += Number(t.QTY || 0);
+        }
+      }
+    });
+
+    return map;
+  }, [transaksi]);
+
+  // ======================================
+  // 🔥 FINAL OWNER TRACKER
+  // ======================================
+  const finalOwnerTracker = useMemo(() => {
+    const map = {};
+
+    const sorted = sortedTransaksi;
+
+    sorted.forEach((t) => {
+      if (!t?.IMEI) return;
+
+      const imei = normalizeImei(t.IMEI);
+
+      const metode = String(t.PAYMENT_METODE || "").toUpperCase();
+
+      const status = String(t.STATUS || "").toUpperCase();
+
+      // ======================================
+      // 🔥 FIX APPROVED
+      // ======================================
+      if (String(status).toUpperCase() !== "APPROVED") {
+        return;
+      }
+
+      // ======================================
+      // 🔥 STOCK MASUK
+      // ======================================
+      if (
+        ["PEMBELIAN", "TRANSFER_MASUK", "REFUND", "TRANSFER_REJECT"].includes(
+          metode
+        )
+      ) {
+        map[imei] = {
+          toko: t.NAMA_TOKO || "-",
+          active: true,
+          metode,
+        };
+
+        return;
+      }
+
+      // ======================================
+      // 🔥 TRANSFER KELUAR
+      // ======================================
+      if (metode === "TRANSFER_KELUAR") {
+        map[imei] = {
+          toko: t.TOKO_TUJUAN || t.ke || t.tokoTujuan || t.NAMA_TOKO || "-",
+
+          active: true,
+
+          metode,
+        };
+
+        return;
+      }
+
+      // ======================================
+      // 🔥 STOCK KELUAR
+      // ======================================
+      if (["PENJUALAN", "REJECT", "STOK OPNAME"].includes(metode)) {
+        map[imei] = {
+          toko: t.NAMA_TOKO || "-",
+          active: false,
+          metode,
+        };
+      }
+    });
+
+    return map;
+  }, [sortedTransaksi]);
+
+  // ======================================
+  // 🔥 FINAL REFUND ACTIVE TRACKER
+  // ======================================
+  const refundFinalTracker = useMemo(() => {
+    const map = {};
+
+    const sorted = sortedTransaksi;
+
+    sorted.forEach((t) => {
+      if (!t?.IMEI) return;
+
+      const imei = normalizeImei(t.IMEI);
+
+      const metode = String(t.PAYMENT_METODE || "").toUpperCase();
+
+      const status = String(t.STATUS || "").toUpperCase();
+
+      // ======================================
+      // 🔥 FIX APPROVED
+      // ======================================
+      if (!["APPROVED", "REFUND"].includes(String(status).toUpperCase())) {
+        return;
+      }
+
+      // ======================================
+      // 🔥 REFUND MASUK STOCK
+      // ======================================
+      if (metode === "REFUND") {
+        map[imei] = {
+          active: true,
+          metode: "REFUND",
+        };
+      }
+
+      // ======================================
+      // 🔥 SUDAH TERJUAL LAGI
+      // ======================================
+      if (metode === "PENJUALAN") {
+        if (map[imei]?.active) {
+          map[imei] = {
+            active: false,
+            metode: "PENJUALAN",
+          };
+        }
+      }
+    });
+
+    return map;
+  }, [sortedTransaksi]);
+
+  // ======================================
+  // 🔥 IMEI TRANSFER ACTIVE TRACKER
+  // ======================================
+  const imeiTransferTracker = useMemo(() => {
+    const map = {};
+
+    const sorted = sortedTransaksi;
+
+    sorted.forEach((t) => {
+      if (!t?.IMEI) return;
+
+      const imei = normalizeImei(t.IMEI);
+
+      const metode = String(t.PAYMENT_METODE || "").toUpperCase();
+
+      const status = String(t.STATUS || "").toUpperCase();
+
+      // ======================================
+      // 🔥 FIX APPROVED
+      // ======================================
+      if (!["APPROVED", "REFUND"].includes(String(status).toUpperCase())) {
+        return;
+      }
+
+      // ======================================
+      // 🔥 STOCK MASUK
+      // ======================================
+      if (
+        ["PEMBELIAN", "TRANSFER_MASUK", "TRANSFER_REJECT", "REFUND"].includes(
+          metode
+        )
+      ) {
+        map[imei] = {
+          toko: t.NAMA_TOKO || "-",
+          status: "ACTIVE",
+          metode,
+          tanggal: t.TANGGAL_TRANSAKSI || "-",
+        };
+      }
+
+      // ======================================
+      // 🔥 STOCK KELUAR
+      // ======================================
+      if (
+        ["PENJUALAN", "TRANSFER_KELUAR", "REJECT", "STOK OPNAME"].includes(
+          metode
+        )
+      ) {
+        map[imei] = {
+          toko: t.NAMA_TOKO || "-",
+          status: "MOVED",
+          metode,
+          tanggal: t.TANGGAL_TRANSAKSI || "-",
+        };
+      }
+    });
+
+    return map;
+  }, [sortedTransaksi]);
+
+  const imeiFinalMap = useMemo(() => {
+    const map = {};
+
+    // ======================================
+    // 🔥 SORT TRANSAKSI
+    // ======================================
+    const sorted = sortedTransaksi;
+
+    sorted.forEach((t) => {
+      if (String(t.STATUS || "").toUpperCase() !== "APPROVED" || !t.IMEI) {
+        return;
+      }
+
+      const imei = normalizeImei(t.IMEI);
+
+      const metode = String(t.PAYMENT_METODE || "").toUpperCase();
+
+      // ======================================
+      // 🔥 STOCK MASUK
+      // ======================================
+      if (
+        ["PEMBELIAN", "TRANSFER_MASUK", "TRANSFER_REJECT", "REFUND"].includes(
+          metode
+        )
+      ) {
+        map[imei] = {
+          imei: t.IMEI,
+          toko: t.NAMA_TOKO,
+          tanggal: t.TANGGAL_TRANSAKSI || "-",
+          noDo: t.NO_INVOICE || "-",
+          supplier:
+            supplierLookup?.[imei] ||
+            supplierLookup?.[normalizeImei(t.IMEI)] ||
+            t.NAMA_SUPPLIER ||
+            "-",
+          brand: t.NAMA_BRAND || "-",
+          barang: t.NAMA_BARANG || "-",
+          qty: 1,
+          statusBarang: "TERSEDIA",
+          keterangan:
+            metode === "TRANSFER_KELUAR" || metode === "TRANSFER_MASUK"
+              ? "TRANSFER BARANG"
+              : metode,
+        };
+      }
+
+      // ======================================
+      // 🔥 STOCK KELUAR
+      // ======================================
+      // ======================================
+      // 🔥 PENJUALAN FINAL
+      // ======================================
+      if (metode === "PENJUALAN") {
+        map[imei] = {
+          imei: t.IMEI,
+          toko: t.NAMA_TOKO,
+          tanggal: t.TANGGAL_TRANSAKSI || "-",
+          noDo: t.NO_INVOICE || "-",
+          supplier:
+            supplierLookup?.[imei] ||
+            supplierLookup?.[normalizeImei(t.IMEI)] ||
+            t.NAMA_SUPPLIER ||
+            "-",
+          brand: t.NAMA_BRAND || "-",
+          barang: t.NAMA_BARANG || "-",
+          qty: 0,
+          statusBarang: "TERJUAL",
+          keterangan: metode,
+        };
+
+        return;
+      }
+
+      // ======================================
+      // 🔥 TRANSFER / REJECT
+      // ======================================
+      if (["TRANSFER_KELUAR", "REJECT", "STOK OPNAME"].includes(metode)) {
+        // ======================================
+        // 🔥 JANGAN HAPUS OWNER
+        // ======================================
+        map[imei] = {
+          ...map[imei],
+
+          imei: t.IMEI,
+
+          tanggal: t.TANGGAL_TRANSAKSI || "-",
+
+          noDo: t.NO_INVOICE || "-",
+
+          supplier:
+            supplierLookup?.[imei] ||
+            supplierLookup?.[normalizeImei(t.IMEI)] ||
+            t.NAMA_SUPPLIER ||
+            "-",
+
+          brand: t.NAMA_BRAND || "-",
+
+          barang: t.NAMA_BARANG || "-",
+
+          qty: 0,
+
+          statusBarang: "PINDAH TOKO",
+
+          keterangan: metode,
+        };
+      }
+    });
+
+    return map;
+  }, [sortedTransaksi]);
+
+  /* ======================
+   BUILD ROWS UNIVERSAL (SYNC DETAIL STOCK)
+====================== */
+  /* ======================
+   BUILD ROWS UNIVERSAL (SYNC DETAIL STOCK)
+====================== */
+  const rows = useMemo(() => {
+    const result = buildDashboardStockRows({
+      transaksi,
+      detailStock,
+      namaToko,
+      masterMap,
+      supplierLookup,
+    });
+
+    return filterRefundSoldRows({
+      rows: result,
+      transaksi,
+    });
+  }, [transaksi, detailStock, namaToko, masterMap, supplierLookup]);
+
+  // ======================================
+  // 🔥 FINAL TABLE ROWS
+  // 100% SAMA DETAIL STOCK
+  // ======================================
+  const finalTableRows = useMemo(() => {
+    let cleanedRows = Array.isArray(rows) ? [...rows] : [];
+
+    // ======================================
+    // 🔥 FILTER TOKO
+    // ======================================
+    cleanedRows = cleanedRows.filter(
+      (r) =>
+        String(r.namaToko || "")
+          .trim()
+          .toUpperCase() ===
+        String(TOKO_AKTIF || "")
+          .trim()
+          .toUpperCase()
+    );
+
+    // ======================================
+    // 🔥 SEARCH
+    // ======================================
+    const keyword = String(dashboardSearch || "")
+      .trim()
+      .toLowerCase();
+
+    if (keyword) {
+      cleanedRows = cleanedRows.filter((item) => {
+        return (
+          String(item.imei || "")
+            .toLowerCase()
+            .includes(keyword) ||
+          String(item.barang || "")
+            .toLowerCase()
+            .includes(keyword) ||
+          String(item.brand || "")
+            .toLowerCase()
+            .includes(keyword) ||
+          String(item.noDo || "")
+            .toLowerCase()
+            .includes(keyword) ||
+          String(item.supplier || "")
+            .toLowerCase()
+            .includes(keyword) ||
+          String(item.keterangan || "")
+            .toLowerCase()
+            .includes(keyword)
+        );
+      });
+    }
+
+    // ======================================
+    // 🔥 SORT FINAL
+    // ======================================
+    return cleanedRows.sort(
+      (a, b) =>
+        new Date(b.tanggal || 0).getTime() - new Date(a.tanggal || 0).getTime()
+    );
+  }, [rows, dashboardSearch, TOKO_AKTIF]);
+
+  // ======================= DETAIL STOK TOKO =======================
+
+  const detailStockToko = useMemo(() => {
+    const map = {};
+
+    (stockToko || []).forEach((x) => {
+      const key =
+        (x.NAMA_BRAND || "") +
+        "|" +
+        (x.NAMA_BARANG || "") +
+        "|" +
+        (x.KATEGORI_BRAND || "");
+
+      if (!map[key]) {
+        map[key] = {
+          brand: x.NAMA_BRAND,
+          barang: x.NAMA_BARANG,
+          kategori: x.KATEGORI_BRAND,
+          qty: 0,
+        };
+      }
+
+      // IMEI = 1 unit
+      map[key].qty += 1;
+    });
+
+    return Object.values(map).sort((a, b) =>
+      String(a.brand).localeCompare(String(b.brand))
+    );
+  }, [stockToko]);
+
+  // ======================= HANDLER =======================
+
+  /* ================= HANDLER ================= */
+
+  const handleToggleTheme = () => {
+    setIsDark((prev) => !prev);
+  };
+
+  const handleOpen = (type) => {
+    if (!toko) return;
+
+    const tokoSlug =
+      toko.code || (toko.tokoName || "").toLowerCase().replace(/\s+/g, "-");
+
+    if (type === "penjualan") {
+      navigate(`/toko/${tokoSlug}/penjualan`);
+    } else if (type === "stock") {
+      navigate("/stok-opname", {
+        state: { lockedToko: toko.tokoName },
+      });
+    } else if (type === "transfer") {
+      navigate("/transfer-barang");
+    }
+  };
+  if (DEV) {
+  console.log("🔥 FIREBASE TOKO ID:", firebaseTokoId);
+  }
+  /// ======================================
+  // 🔥 FILTER FINAL CLEAN
+  // ======================================
+  const filteredRows = useMemo(() => {
+    return finalTableRows;
+  }, [finalTableRows]);
+
+  // ======================= HANDLE TIDAK ADA TOKO =======================
+  if (!toko) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="bg-white shadow rounded-xl px-6 py-4 text-center">
+          <p className="font-semibold text-red-600">Toko tidak ditemukan</p>
+          <p className="text-xs text-slate-500 mt-1">
+            Pastikan link Sidebar untuk Dashboard Toko menggunakan id 1–10.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // ======================= UI =======================
+  const rootBgClass = isDark
+    ? "bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 text-slate-100"
+    : "bg-gradient-to-br from-slate-50 via-white to-slate-100 text-slate-900";
+
+  const cardBgClass = isDark
+    ? "bg-slate-900/70 border border-slate-700/80 text-slate-100"
+    : "bg-white border border-slate-200 text-slate-900";
+  // ======================================
+  // 🔥 EXPORT DETAIL STOCK FINAL REAL
+  // SYNC 100% DENGAN TABLE
+  // ======================================
+  const exportDashboardStock = () => {
+    const exportRows = filterExportRows({
+      rows: finalTableRows,
+      transaksi,
+    });
+
+    exportStockExcel({
+      rows: exportRows,
+      namaToko: TOKO_AKTIF,
+      fileName: "DETAIL_STOCK",
+    });
+  };
+
+  return (
+    <div className={`min-h-screen ${rootBgClass} p-4 sm:p-6`}>
+      <div className="max-w-6xl mx-auto space-y-5">
+        {/* ================= HEADER ================= */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-400/40 text-xs text-indigo-200">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>Realtime Store Dashboard</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-bold flex items-center gap-3 tracking-tight">
+              <span className="inline-flex items-center justify-center h-11 w-11 rounded-2xl bg-indigo-500/20 border border-indigo-400/40 shadow-lg shadow-indigo-500/30">
+                <FaStore className="text-indigo-300 text-xl" />
+              </span>
+              <span>
+                Dashboard Toko
+                <span className="block text-sm font-semibold text-slate-300">
+                  {toko.tokoName}
+                </span>
+              </span>
+            </h1>
+          </div>
+
+          {/* ================= FAST SALE IMEI ================= */}
+          {/* <div className="bg-white p-4 rounded-xl shadow mb-6 flex gap-2">
+            <FaSearch className="text-gray-400" /> 
+            <input
+              type="text"
+              value={searchImei}
+              onChange={(e) => setSearchImei(e.target.value)}
+              className="flex-1 border rounded-lg px-3 py-2 text-sm outline-none"
+              placeholder="Cari IMEI..."
+            />
+            <button
+              onClick={handleSearchImei}
+              className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded"
+            >
+              Proses Penjualan
+            </button>
+          </div> */}
+
+          <div className="flex items-center gap-3 justify-end">
+            <button
+              onClick={handleToggleTheme}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-slate-900/60 border border-slate-700/70 shadow-lg shadow-black/40 text-xs hover:scale-105 transition"
+            >
+              {isDark ? (
+                <>
+                  <FaSun className="text-yellow-300" />
+                  <span>Mode Terang</span>
+                </>
+              ) : (
+                <>
+                  <FaMoon className="text-indigo-500" />
+                  <span>Mode Gelap</span>
+                </>
+              )}
+            </button>
+
+            <div
+              className={`px-3 py-2 rounded-xl ${
+                isDark
+                  ? "bg-slate-900/60 border-slate-700/80"
+                  : "bg-white border-slate-200"
+              } border text-xs sm:text-sm flex flex-col items-end shadow-lg`}
+            >
+              <span className="text-[10px] uppercase tracking-[0.2em] text-slate-500">
+                Nama Toko ID
+              </span>
+              <span className="font-semibold">{toko.tokoName}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* ================= 3 MENU CARD ================= */}
+        <div className="grid gap-4 grid-cols-1 sm:grid-cols-3 mt-2 sm:mt-4">
+          {/* PENJUALAN */}
+          <button
+            onClick={() => handleOpen("penjualan")}
+            className="group relative overflow-hidden flex flex-col items-start justify-between bg-gradient-to-br from-indigo-500 via-indigo-600 to-violet-600 text-white rounded-2xl p-5 shadow-xl shadow-indigo-900/40 border border-white/10 hover:border-indigo-300/60 hover:shadow-2xl hover:-translate-y-1 hover:scale-[1.01] transition-all duration-300 text-left"
+          >
+            <span className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/10 blur-3xl group-hover:bg-white/20 transition-all" />
+            <div className="flex items-center justify-between w-full relative">
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.2em] opacity-80">
+                  Menu
+                </p>
+                <p className="font-semibold text-lg mt-1">Penjualan</p>
+              </div>
+              <div className="h-12 w-12 rounded-2xl bg-white/20 flex items-center justify-center shadow-md shadow-black/30">
+                <FaShoppingCart className="text-white text-2xl" />
+              </div>
+            </div>
+            <p className="text-xs sm:text-sm mt-3 opacity-90">
+              Input transaksi penjualan lengkap dengan invoice dan approval.
+            </p>
+          </button>
+
+          {/* STOCK OPNAME */}
+          {!isPicToko && (
+            <button
+              onClick={() => handleOpen("stock")}
+              className="group relative overflow-hidden flex flex-col items-start justify-between bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-600 text-white rounded-2xl p-5 shadow-xl shadow-emerald-900/40 border border-white/10 hover:border-emerald-300/60 hover:shadow-2xl hover:-translate-y-1 hover:scale-[1.01] transition-all duration-300 text-left"
+            >
+              <span className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/10 blur-3xl group-hover:bg-white/20 transition-all" />
+              <div className="flex items-center justify-between w-full relative">
+                <div>
+                  <p className="text-[11px] uppercase tracking-[0.2em] opacity-80">
+                    Menu
+                  </p>
+                  <p className="font-semibold text-lg mt-1">Stock Opname</p>
+                </div>
+                <div className="h-12 w-12 rounded-2xl bg-white/20 flex items-center justify-center shadow-md shadow-black/30">
+                  <FaBoxes className="text-white text-2xl" />
+                </div>
+              </div>
+              <p className="text-xs sm:text-sm mt-3 opacity-90">
+                Cek dan sesuaikan stok fisik dengan sistem secara berkala.
+              </p>
+            </button>
+          )}
+
+          {/* TRANSFER GUDANG */}
+          <button
+            onClick={() => handleOpen("transfer")}
+            className="group relative overflow-hidden flex flex-col items-start justify-between bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 text-white rounded-2xl p-5 shadow-xl shadow-amber-900/40 border border-white/10 hover:border-amber-300/70 hover:shadow-2xl hover:-translate-y-1 hover:scale-[1.01] transition-all duration-300 text-left"
+          >
+            <span className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/10 blur-3xl group-hover:bg-white/25 transition-all" />
+            <div className="flex items-center justify-between w-full relative">
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.2em] opacity-80">
+                  Menu
+                </p>
+                <p className="font-semibold text-lg mt-1">Transfer Gudang</p>
+              </div>
+              <div className="h-12 w-12 rounded-2xl bg-white/20 flex items-center justify-center shadow-md shadow-black/30">
+                <FaExchangeAlt className="text-white text-2xl" />
+              </div>
+            </div>
+            <p className="text-xs sm:text-sm mt-3 opacity-90">
+              Pindahkan stok antar toko atau ke gudang pusat dengan kontrol.
+            </p>
+          </button>
+        </div>
+      </div>
+
+      {/* ===================== DETAIL STOCK UNIVERSAL ===================== */}
+      <div
+        className={`
+          ${cardBgClass}
+          rounded-3xl
+          shadow-2xl
+          mt-10
+          overflow-hidden
+          border
+          ${
+            isDark
+              ? "border-slate-700 bg-slate-900/80"
+              : "border-slate-200 bg-white"
+          }
+        `}
+      >
+        {/* HEADER */}
+        <div
+          className={`
+            flex flex-col md:flex-row
+            md:items-center
+            md:justify-between
+            gap-4
+            px-6
+            py-5
+            border-b
+            ${
+              isDark
+                ? "border-slate-700 bg-slate-800/70"
+                : "border-slate-200 bg-slate-50"
+            }
+          `}
+        >
+          <div>
+            <h2
+              className={`
+                text-2xl font-bold tracking-tight
+                ${isDark ? "text-white" : "text-slate-800"}
+              `}
+            >
+              DETAIL STOCK TOKO
+            </h2>
+
+            <p
+              className={`
+                text-sm mt-1
+                ${isDark ? "text-slate-400" : "text-slate-500"}
+              `}
+            >
+              Monitoring realtime stock universal semua transaksi
+            </p>
+          </div>
+
+          <div
+            className={`
+              px-4 py-2 rounded-2xl font-semibold text-sm
+              ${
+                isDark
+                  ? "bg-indigo-500/20 text-indigo-200 border border-indigo-400/30"
+                  : "bg-indigo-100 text-indigo-700 border border-indigo-200"
+              }
+            `}
+          >
+            {TOKO_AKTIF}
+          </div>
+        </div>
+
+        {/* ======================================
+🔥 HEADER CONTROL
+====================================== */}
+        <div className="p-5 border-b border-slate-700">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            {/* SEARCH */}
+            <div className="relative flex-1">
+              <FaSearch
+                className="
+          absolute
+          left-5
+          top-1/2
+          -translate-y-1/2
+          text-slate-400
+        "
+              />
+
+              <input
+                type="text"
+                value={dashboardSearch}
+                onChange={(e) => setDashboardSearch(e.target.value)}
+                placeholder="Cari IMEI / Barang / Toko / Brand / NO DO / Tanggal"
+                className="
+          w-full
+          pl-14
+          pr-5
+          py-4
+          rounded-2xl
+          outline-none
+          border
+          bg-slate-800
+          border-slate-700
+          text-white
+          placeholder-slate-400
+          shadow-lg
+        "
+              />
+            </div>
+
+            {/* ACTION BUTTON */}
+            <div className="flex items-center gap-3">
+              {/* PENJUALAN */}
+              <button
+                onClick={() => navigate("/penjualan")}
+                className="
+          flex
+          items-center
+          gap-2
+          px-6
+          py-4
+          rounded-2xl
+          font-bold
+          text-white
+          shadow-xl
+          bg-gradient-to-r
+          from-red-500
+          to-emerald-500
+          hover:scale-105
+          transition-all
+        "
+              >
+                <FaCashRegister />
+                PENJUALAN
+              </button>
+
+              {/* EXPORT */}
+              <button
+                onClick={exportDashboardStock}
+                className="
+          flex
+          items-center
+          gap-2
+          px-6
+          py-4
+          rounded-2xl
+          font-bold
+          text-white
+          shadow-xl
+          bg-emerald-500
+          hover:bg-emerald-600
+          hover:scale-105
+          transition-all
+        "
+              >
+                <FaFileExcel />
+                Export
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* CONTENT */}
+        <div className="p-0">
+          <DetailStockToko
+            mode="dashboard"
+            searchTerm={dashboardSearch}
+            namaToko={isPicToko ? TOKO_AKTIF : state?.namaToko || TOKO_AKTIF}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

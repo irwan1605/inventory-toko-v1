@@ -1,3 +1,4 @@
+import { storage as inventoryStorage } from "../lib/inventory";
 // src/data/StockTransfer.js
 // Integrasi transfer stok PUSAT ⇄ TOKO (Accessories, Handphone, Motor Listrik)
 //
@@ -60,7 +61,7 @@ const TODAY = new Date().toISOString().slice(0, 10);
 /* ===================== I/O localStorage ===================== */
 function readObject(key) {
   try {
-    const s = localStorage.getItem(key);
+    const s = inventoryStorage.getItem(key);
     return s ? JSON.parse(s) : {};
   } catch {
     return {};
@@ -68,7 +69,7 @@ function readObject(key) {
 }
 function writeObject(key, obj) {
   try {
-    localStorage.setItem(key, JSON.stringify(obj));
+    inventoryStorage.setItem(key, JSON.stringify(obj));
   } catch {}
 }
 
@@ -82,7 +83,7 @@ function setLocalMap(category, map) {
 
 function getLedger() {
   try {
-    const s = localStorage.getItem(LEDGER_KEY);
+    const s = inventoryStorage.getItem(LEDGER_KEY);
     return s ? JSON.parse(s) : [];
   } catch {
     return [];
@@ -90,12 +91,12 @@ function getLedger() {
 }
 function setLedger(arr) {
   try {
-    localStorage.setItem(LEDGER_KEY, JSON.stringify(arr));
+    inventoryStorage.setItem(LEDGER_KEY, JSON.stringify(arr));
   } catch {}
 }
 function bumpVersion() {
   try {
-    localStorage.setItem(VERSION_KEY, String(Date.now()));
+    inventoryStorage.setItem(VERSION_KEY, String(Date.now()));
   } catch {}
 }
 

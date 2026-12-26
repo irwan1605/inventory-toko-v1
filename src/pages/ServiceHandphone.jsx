@@ -1,3 +1,4 @@
+import { storage as inventoryStorage } from "../lib/inventory";
 // src/pages/ServiceHandphone.jsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
@@ -36,7 +37,7 @@ const LS_KEY = "MMT_SERVICE_HP_V1";
 
 function loadRows() {
   try {
-    const raw = localStorage.getItem(LS_KEY);
+    const raw = inventoryStorage.getItem(LS_KEY);
     const j = JSON.parse(raw || "[]");
     return Array.isArray(j) ? j : [];
   } catch {
@@ -45,7 +46,7 @@ function loadRows() {
 }
 function saveRows(rows) {
   try {
-    localStorage.setItem(LS_KEY, JSON.stringify(rows));
+    inventoryStorage.setItem(LS_KEY, JSON.stringify(rows));
   } catch {}
 }
 
@@ -925,7 +926,7 @@ export default function ServiceHandphone({ user }) {
       </div>
 
       <p className="text-xs text-slate-500">
-        Data disimpan di browser (localStorage) key <code>{LS_KEY}</code>. Saran brand/produk/warna
+        Data disimpan di penyimpanan inventaris. Saran brand/produk/warna
         handphone diambil dari stok toko aktif via <code>getStockIndex(tokoName)</code>.
       </p>
     </div>
