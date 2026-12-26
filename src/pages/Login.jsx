@@ -2,7 +2,6 @@ import PasswordField from "../components/PasswordField";
 import { Link } from "react-router-dom";
 // src/pages/Login.jsx
 import React, { useState } from "react";
-import defaultUsers from "../data/UserManagementRole";
 
 export default function Login({ onLogin, authenticate }) {
   const [username, setUsername] = useState("");
@@ -22,12 +21,12 @@ export default function Login({ onLogin, authenticate }) {
       }
       return;
     }
-    let users = defaultUsers;
+    let users = [];
     try {
       const ls = JSON.parse(localStorage.getItem("users"));
       if (Array.isArray(ls)) users = ls;
     } catch {
-      // Gunakan akun bawaan jika data lokal tidak dapat dibaca.
+      // Abaikan data lokal yang rusak.
     }
     const u = users.find(
       (x) =>

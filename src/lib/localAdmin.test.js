@@ -17,11 +17,11 @@ test("melewati slot terpakai dan hanya mengklaim satu slot", async () => {
   set.mockRejectedValueOnce(denied).mockResolvedValueOnce(undefined);
   await claimLocalAdmin();
   expect(set).toHaveBeenCalledTimes(2);
-  expect(set).toHaveBeenLastCalledWith("superadmins/2",{uid:"new"});
+  expect(set).toHaveBeenLastCalledWith("superadmins/2",{uid:"new",occupied:true});
 });
 test("klaim bersamaan yang kehabisan slot tidak mencoba nomor empat", async () => {
   set.mockClear().mockRejectedValue(denied);
   await expect(claimLocalAdmin()).rejects.toMatchObject({code:"local/full"});
   expect(set).toHaveBeenCalledTimes(3);
-  expect(set).toHaveBeenLastCalledWith("superadmins/3",{uid:"new"});
+  expect(set).toHaveBeenLastCalledWith("superadmins/3",{uid:"new",occupied:true});
 });

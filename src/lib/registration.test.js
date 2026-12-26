@@ -38,7 +38,7 @@ test.each([true, false])("akses inventaris diperiksa setelah klaim, diterima = %
   const user = jest.fn();
   const stop = observeSession(user, jest.fn());
   await Promise.all([register(account.email, "test123", "superadmin"), listener(account)]);
-  expect(set).toHaveBeenCalledWith("superadmins/1", { uid: account.uid });
+  expect(set).toHaveBeenCalledWith("superadmins/1", { uid: account.uid, occupied: true });
   if (allowed) expect(set).toHaveBeenCalledWith("profiles/new-user", {
     email: account.email, role: "superadmin", active: true
   });

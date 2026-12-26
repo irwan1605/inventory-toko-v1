@@ -256,6 +256,11 @@
         },
         "$other": {
           ".validate": false
+        },
+        ".validate": "newData.child('occupied').val() === true",
+        "occupied": {
+          ".read": "!data.parent().exists() || data.exists()",
+          ".validate": "newData.val() === true"
         }
       },
       ".validate": "(!newData.child('1').exists() || (newData.child('1/uid').val() !== newData.child('2/uid').val() && newData.child('1/uid').val() !== newData.child('3/uid').val())) && (!newData.child('2').exists() || newData.child('2/uid').val() !== newData.child('3/uid').val())"
@@ -264,8 +269,8 @@
       ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)",
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write": "(auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)) || (auth != null && auth.uid === $uid && !data.exists() && newData.child('email').val() === auth.token.email && newData.child('active').val() === false && !newData.child('storeKey').exists())",
-        ".validate": "newData.hasChildren(['email','role','active']) && (newData.child('role').val() === 'superadmin' ? (root.child('superadmins/1/uid').val() === $uid || root.child('superadmins/2/uid').val() === $uid || root.child('superadmins/3/uid').val() === $uid) : (newData.child('toko').exists() && (newData.child('active').val() === false || newData.child('storeKey').exists())))",
+        ".write": "(auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid) && !newData.exists() && data.child('deleted').val() === true) || ((data.exists() || auth.uid === $uid) && newData.exists() && !data.child('deleted').exists() && ((auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)) || (auth != null && auth.uid === $uid && !data.exists() && newData.child('email').val() === auth.token.email && newData.child('active').val() === false && !newData.child('storeKey').exists())))",
+        ".validate": "newData.child('deleted').exists() ? (!(root.child('superadmins/1/uid').val() === $uid || root.child('superadmins/2/uid').val() === $uid || root.child('superadmins/3/uid').val() === $uid) && data.exists() && !newData.hasChild('email') && !newData.hasChild('role') && !newData.hasChild('toko') && !newData.hasChild('storeKey') && !newData.hasChild('active')) : (newData.hasChildren(['email','role','active']) && ((root.child('superadmins/1/uid').val() === $uid || root.child('superadmins/2/uid').val() === $uid || root.child('superadmins/3/uid').val() === $uid) ? (newData.child('role').val() === 'superadmin' && newData.child('active').val() === true) : (newData.child('role').val() !== 'superadmin' && (!data.exists() || newData.child('email').val() === data.child('email').val()) && newData.child('toko').exists() && newData.child('active').val() === newData.child('storeKey').exists())))",
         "email": {
           ".validate": "newData.isString() && newData.val().length <= 254"
         },
@@ -283,6 +288,9 @@
         },
         "$other": {
           ".validate": false
+        },
+        "deleted": {
+          ".validate": "newData.val() === true"
         }
       }
     },

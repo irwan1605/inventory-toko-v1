@@ -1,6 +1,6 @@
 import { MemoryRouter } from "react-router-dom";
 import Register from "./pages/Register";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import Login from "./pages/Login";
 
 afterEach(() => localStorage.clear());
@@ -92,4 +92,21 @@ test.each(["admin", "picadmin"])("pendaftaran %s mewajibkan toko dan tombol mata
   expect(screen.getByLabelText("Kata sandi")).toHaveAttribute("type","password");
   fireEvent.click(screen.getByRole("button", { name: "Daftar" }));
   expect(register).toHaveBeenCalledWith("toko@example.com", "contoh123", null, {role,toko:3});
+});
+
+test("slot ketiga terisi saat form terbuka, hanya PIC Admin dan Admin dengan toko tersisa", () => {
+  let notify;
+  const stop = jest.fn();
+  const watch = fn => { notify = fn; return stop; };
+  const { unmount } = render(<MemoryRouter><Register watchAvailability={watch} /></MemoryRouter>);
+  act(() => notify(true));
+  const select = screen.getByLabelText("Jenis akun");
+  fireEvent.change(select, {target:{value:"superadmin"}});
+  expect(screen.queryByLabelText("Nama toko")).toBeNull();
+  act(() => notify(false));
+  expect(Array.from(select.options, item => item.value)).toEqual(["picadmin", "admin"]);
+  expect(select).toHaveValue("picadmin");
+  expect(screen.getByLabelText("Nama toko")).toBeRequired();
+  unmount();
+  expect(stop).toHaveBeenCalled();
 });

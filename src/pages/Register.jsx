@@ -1,11 +1,20 @@
 import PasswordField from "../components/PasswordField";
 import TOKO_LABELS from "../data/TokoLabels";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-export default function Register({ register, local = false }) {
+export default function Register({ register, local = false, watchAvailability }) {
   const [error, setError] = useState("");
-  const [role, setRole] = useState(local ? "superadmin" : "picadmin");
+  const [available, setAvailable] = useState(!watchAvailability);
+  const [selection, setRole] = useState(null);
+  useEffect(() => {
+    if (!watchAvailability) return;
+    return watchAvailability(open => {
+      setAvailable(open);
+      if (!open) setRole(previous => previous === "superadmin" ? "picadmin" : previous);
+    });
+  }, [watchAvailability]);
+  const role = selection || (local && available ? "superadmin" : "picadmin");
   const admin = role === "superadmin";
   const staff = role === "picadmin" || role === "admin";
   const [busy, setBusy] = useState(false);
@@ -27,6 +36,10 @@ export default function Register({ register, local = false }) {
       else await register(email, password, null, { role, toko: Number(fields.get("toko")) });
 
     } catch (err) {
+      if (["admin/full", "local/full"].includes(err.code)) {
+        setAvailable(false);
+        setRole("picadmin");
+      }
       const messages = {
         "admin/full": "Kuota 3 superadmin sudah penuh.",
         "local/full": "Kuota 3 superadmin lokal sudah penuh. Masuk dengan akun yang sudah terdaftar.",
@@ -57,7 +70,7 @@ export default function Register({ register, local = false }) {
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
                 <option value="picadmin">PIC Admin</option>
                 <option value="admin">Admin</option>
-                <option value="superadmin">Superadmin</option>
+                {available && <option value="superadmin">Superadmin</option>}
               </select>
             </div>
             {staff && <div>

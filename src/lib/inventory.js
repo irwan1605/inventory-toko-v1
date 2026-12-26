@@ -6,12 +6,28 @@ export { auth, db };
 const inventory = db && ref(db, "inventory_cache");
 let registration;
 
+export function watchAdminAvailability(onChange) {
+  if (localMode) return onValue(ref(db, "superadmins"), snap => onChange(snap.size < 3), () => onChange(false));
+  // Only the occupancy flags are public. Older slots without a flag deny reads.
+  const free = new Set();
+  const stops = [1, 2, 3].map(n => {
+    const report = available => {
+      if (available) free.add(n);
+      else free.delete(n);
+      onChange(free.size > 0);
+    };
+    return onValue(ref(db, "superadmins/" + n + "/occupied"),
+      snap => report(!snap.exists()), () => report(false));
+  });
+  return () => stops.forEach(stop => stop());
+}
+
 export async function claimLocalAdmin() {
   if (!auth.currentUser) throw new Error("Sesi tidak tersedia.");
   const uid = auth.currentUser.uid;
   for (const n of [1, 2, 3]) {
     try {
-      await set(ref(db, "superadmins/" + n), { uid });
+      await set(ref(db, "superadmins/" + n), { uid, occupied: true });
       return;
     } catch (error) {
       if (!/permission.denied/i.test(error.code || error.message)) throw error;

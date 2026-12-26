@@ -1,6 +1,6 @@
 import { updatePassword } from "firebase/auth";
 import { auth } from "../lib/inventory";
-import defaults from "../data/UserManagementRole";
+const defaults = [];
 
 const normalize = value => String(value || "").trim().toLowerCase();
 const eventName = "inventory-local-change";

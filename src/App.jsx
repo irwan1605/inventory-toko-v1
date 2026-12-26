@@ -24,7 +24,7 @@ import UserManagement from "./pages/UserManagement";
 import StoreWorkspace from "./pages/StoreWorkspace";
 import Login from "./pages/Login";
 import { firebaseError, localMode, emulatorAvailable } from "./lib/firebaseClient";
-import { auth, login, register, logout as signOut, observeSession, saveStaffProfile } from "./lib/inventory";
+import { auth, login, register, logout as signOut, observeSession, watchAdminAvailability, saveStaffProfile } from "./lib/inventory";
 import { startSession, clearSession } from "./utils/sessionManager";
 import TransferBarangPusat from "./pages/Reports/TransferBarangPusat";
 import ServiceHandphone from "./pages/ServiceHandphone";
@@ -141,6 +141,7 @@ export default function App() {
 }
 
 function InventoryApp() {
+  const [restoring, setRestoring] = useState(Boolean(auth));
   /* Session user */
   const [user, setUser] = useState(() => {
     try {
@@ -160,6 +161,7 @@ function InventoryApp() {
   useAutoLogout(logout);
   useEffect(() => {
     if (auth) return observeSession(account => {
+      if (account || !auth.currentUser) setRestoring(false);
       if (account && !localStorage.getItem("SESSION_EXPIRE")) startSession();
       setUser(account);
     }, setStatus);
@@ -185,6 +187,8 @@ function InventoryApp() {
   const handleLogin = (u) => { startSession(); setUser(u); };
   const handleLogout = logout;
 
+  if (restoring) return <main role="status" className="min-h-screen grid place-items-center">Memeriksa sesi…</main>;
+
   return (
     <GlobalSearchProvider>
       <Router>
@@ -198,9 +202,9 @@ function InventoryApp() {
         {user?.role === "pending" ? (
           <main className="min-h-screen grid place-items-center p-4">
             <section className="w-full max-w-md space-y-4 rounded-2xl shadow-xl p-6">
-              <h1 className="text-xl font-bold">{user.denied ? "Menunggu akses toko" : "Akses belum dapat diperiksa"}</h1>
+              <h1 className="text-xl font-bold">{user.request?.deleted ? "Akses dicabut" : user.denied ? "Menunggu akses toko" : "Akses belum dapat diperiksa"}</h1>
               <p className="break-all">Anda masuk sebagai {user.username}.</p>
-              {user.request?.toko ? <p>Menunggu persetujuan Superadmin untuk {TOKO_LABELS[user.request.toko]}.</p> :
+              {user.request?.deleted ? <p>Profil Anda telah dihapus. Hubungi Superadmin.</p> : user.request?.toko ? <p>Menunggu persetujuan Superadmin untuk {TOKO_LABELS[user.request.toko]}.</p> :
                 user.retryProfile ? <div role="alert">Akun sudah dibuat, tetapi profil toko belum tersimpan.{" "}
                   <button className="text-indigo-700 underline" onClick={() =>
                     saveStaffProfile(auth.currentUser, user.retryProfile).catch(() => window.alert("Gagal menyimpan profil. Periksa koneksi dan izin database."))}>
@@ -214,7 +218,7 @@ function InventoryApp() {
           </main>
         ) : user?.storeKey ? (
           <Routes>
-            <Route path={"/toko/" + user.toko} element={<StoreWorkspace key={user.uid + user.storeKey} user={user} logout={logout} />} />
+            <Route path={"/toko/" + user.toko} element={<StoreWorkspace key={JSON.stringify([user.uid, user.storeKey, user.role, user.toko])} user={user} logout={logout} />} />
             <Route path="*" element={<Navigate to={"/toko/" + user.toko} replace />} />
           </Routes>
         ) : !user ? (
@@ -224,7 +228,7 @@ function InventoryApp() {
               path="/"
               element={<Login authenticate={auth ? login : null} onLogin={handleLogin} />}
             />
-            <Route path="/register" element={<Register register={register} local={localMode} />} />
+            <Route path="/register" element={<Register watchAvailability={watchAdminAvailability} register={register} local={localMode} />} />
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
         ) : (
@@ -316,7 +320,7 @@ function InventoryApp() {
                     path="/user-management"
                     element={
                       <ProtectedRoute allowedRoles={["superadmin"]}>
-                        <UserManagement />
+                        <UserManagement user={user} />
                       </ProtectedRoute>
                     }
                   />
