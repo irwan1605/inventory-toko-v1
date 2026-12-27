@@ -652,19 +652,9 @@ const Sidebar = ({ role, toko, onLogout }) => {
                 <summary className="cursor-pointer p-3 hover:bg-blue-500">OPERASIONAL</summary>
                 <div className="pl-6">
                   {[
-                    ["/penjualan", "Penjualan toko"],
-                    ["/products", "Produk"],
-                    ["/input-penjualan", "Input penjualan"],
-                    ["/penjualan-handphone", "Penjualan handphone"],
-                    ["/penjualan-motor-listrik", "Penjualan motor listrik"],
-                    ["/accessories", "Penjualan aksesori"],
-                    ["/stock-accessories-pusat", "Stok aksesori pusat"],
-                    ["/stock-handphone-pusat", "Stok handphone pusat"],
-                    ["/stock-motor-listrik-pusat", "Stok motor listrik pusat"],
                     ["/service-handphone", "Servis handphone"],
                     ["/service-motor-listrik", "Servis motor listrik"],
                     ["/finance-report-monthly", "Keuangan bulanan"],
-                    ["/transfer-barang-pusat", "Transfer pusat"],
                     ["/struk-penjualan", "Struk penjualan"],
                     ["/struk-penjualan-imei", "Struk IMEI"],
                   ].map(([path,label]) => (

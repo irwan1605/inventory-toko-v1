@@ -1,18 +1,16 @@
-import TOKO_LABELS, { storeId, salesPath } from "../data/TokoLabels";
+import TOKO_LABELS, { storeId } from "../data/TokoLabels";
 import { listenMasterToko } from "../services/FirebaseService";
 // src/pages/DashboardToko.jsx
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import {
   FaStore,
-  FaShoppingCart,
   FaBoxes,
   FaExchangeAlt,
   FaSun,
   FaMoon,
   FaSearch,
   FaFileExcel,
-  FaCashRegister,
 } from "react-icons/fa";
 
 import DetailStockToko from "./table/DetailStockToko";
@@ -178,8 +176,6 @@ export default function DashboardToko(props) {
   const [laporanVoid, setLaporanVoid] = useState([]);
   const [laporanReturn, setLaporanReturn] = useState([]);
 
-  // Penjualan cepat via IMEI
-  const [searchImei, setSearchImei] = useState("");
   const [quickItems, setQuickItems] = useState([]);
 
   // ======================= CHART VOID & RETURN PER TOKO =======================
@@ -1120,9 +1116,7 @@ export default function DashboardToko(props) {
   const handleOpen = (type) => {
     if (!toko) return;
 
-    if (type === "penjualan") {
-      navigate(salesPath(tokoId));
-    } else if (type === "stock") {
+    if (type === "stock") {
       navigate("/stok-opname", {
         state: { lockedToko: toko.tokoName },
       });
@@ -1202,24 +1196,6 @@ export default function DashboardToko(props) {
             </h1>
           </div>
 
-          {/* ================= FAST SALE IMEI ================= */}
-          {/* <div className="bg-white p-4 rounded-xl shadow mb-6 flex gap-2">
-            <FaSearch className="text-gray-400" /> 
-            <input
-              type="text"
-              value={searchImei}
-              onChange={(e) => setSearchImei(e.target.value)}
-              className="flex-1 border rounded-lg px-3 py-2 text-sm outline-none"
-              placeholder="Cari IMEI..."
-            />
-            <button
-              onClick={handleSearchImei}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded"
-            >
-              Proses Penjualan
-            </button>
-          </div> */}
-
           <div className="flex items-center gap-3 justify-end">
             <button
               onClick={handleToggleTheme}
@@ -1253,30 +1229,7 @@ export default function DashboardToko(props) {
           </div>
         </div>
 
-        {/* ================= 3 MENU CARD ================= */}
-        <div className="grid gap-4 grid-cols-1 sm:grid-cols-3 mt-2 sm:mt-4">
-          {/* PENJUALAN */}
-          <button
-            onClick={() => handleOpen("penjualan")}
-            className="group relative overflow-hidden flex flex-col items-start justify-between bg-gradient-to-br from-indigo-500 via-indigo-600 to-violet-600 text-white rounded-2xl p-5 shadow-xl shadow-indigo-900/40 border border-white/10 hover:border-indigo-300/60 hover:shadow-2xl hover:-translate-y-1 hover:scale-[1.01] transition-all duration-300 text-left"
-          >
-            <span className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/10 blur-3xl group-hover:bg-white/20 transition-all" />
-            <div className="flex items-center justify-between w-full relative">
-              <div>
-                <p className="text-[11px] uppercase tracking-[0.2em] opacity-80">
-                  Menu
-                </p>
-                <p className="font-semibold text-lg mt-1">Penjualan</p>
-              </div>
-              <div className="h-12 w-12 rounded-2xl bg-white/20 flex items-center justify-center shadow-md shadow-black/30">
-                <FaShoppingCart className="text-white text-2xl" />
-              </div>
-            </div>
-            <p className="text-xs sm:text-sm mt-3 opacity-90">
-              Input transaksi penjualan lengkap dengan invoice dan approval.
-            </p>
-          </button>
-
+        <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 mt-2 sm:mt-4">
           {/* STOCK OPNAME */}
           {!isPicToko && (
             <button
@@ -1433,30 +1386,6 @@ export default function DashboardToko(props) {
 
             {/* ACTION BUTTON */}
             <div className="flex items-center gap-3">
-              {/* PENJUALAN */}
-              <button
-                onClick={() => navigate(salesPath(tokoId))}
-                className="
-          flex
-          items-center
-          gap-2
-          px-6
-          py-4
-          rounded-2xl
-          font-bold
-          text-white
-          shadow-xl
-          bg-gradient-to-r
-          from-red-500
-          to-emerald-500
-          hover:scale-105
-          transition-all
-        "
-              >
-                <FaCashRegister />
-                PENJUALAN
-              </button>
-
               {/* EXPORT */}
               <button
                 onClick={exportDashboardStock}

@@ -1,5 +1,4 @@
 import React, { memo } from "react";
-import { useNavigate } from "react-router-dom";
 
 const rupiah = (value) =>
   Number(value || 0).toLocaleString("id-ID", {
@@ -9,7 +8,6 @@ const rupiah = (value) =>
   });
 
 function CardPenjualanToko({ dataToko = [] }) {
-  const navigate = useNavigate();
 
   return (
     <div className="mt-1">
@@ -23,24 +21,7 @@ function CardPenjualanToko({ dataToko = [] }) {
         {dataToko.map((item, index) => (
           <div
             key={item.toko}
-            onClick={() => {
-              navigate(
-                `/toko/${item.toko
-                  .toLowerCase()
-                  .replace(/\s+/g, "-")}/penjualan`,
-                {
-                  state: {
-                    filterToko: item.toko,
-                    onlyPenjualan: true,
-                    excludeRefund: true,
-                    excludeTransfer: true,
-                    excludePembelian: true,
-                    excludeReject: true,
-                  },
-                }
-              );
-            }}
-            className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 hover:shadow-lg hover:scale-[1.02] transition-all cursor-pointer"
+            className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4"
           >
             <div className="flex items-center justify-between mb-2">
               <div>

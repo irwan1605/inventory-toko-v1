@@ -1,4 +1,4 @@
-import TOKO_LABELS, { salesPath } from "../data/TokoLabels";
+import TOKO_LABELS from "../data/TokoLabels";
 // src/pages/Dashboard.jsx — DASHBOARD PUSAT CILANGKAP PUSAT
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -51,7 +51,6 @@ export default function Dashboard() {
   const [filterToko, setFilterToko] = useState("semua");
   const [filterSales, setFilterSales] = useState("semua");
   const DEV = process.env.NODE_ENV === "development";
-  const [searchImei, setSearchImei] = useState("");
 
   const [transaksi, setTransaksi] = useState([]);
   const [penjualanList, setPenjualanList] = useState([]);
@@ -503,68 +502,6 @@ export default function Dashboard() {
     XLSX.writeFile(wb, "Dashboard_Pusat.xlsx");
   };
 
-  const TOKO_AKTIF = "CILANGKAP PUSAT";
-
-  /* ============================
-      🔥 PENJUALAN CEPAT IMEI
-  ============================ */
-  const handleSearchImei = () => {
-    const imei = searchImei.trim();
-    if (!imei) return alert("Masukan IMEI");
-
-    // 1. Cari IMEI
-    const imeiFound = transaksi.find((t) => {
-      const metode = String(t.PAYMENT_METODE || "").toUpperCase();
-      const status = String(t.STATUS || "").toUpperCase();
-
-      return (
-        String(t.IMEI || "")
-          .trim()
-          .toUpperCase() === imei.toUpperCase() &&
-        (metode.includes("PEMBELIAN") || metode.includes("TRANSFER")) &&
-        status === "APPROVED"
-      );
-    });
-
-    if (!imeiFound) {
-      alert(`IMEI ${imei} tidak ditemukan`);
-      return;
-    }
-
-    // 2. CEK TOKO
-    if (
-      String(imeiFound.NAMA_TOKO || "").toUpperCase() !==
-      TOKO_AKTIF.toUpperCase()
-    ) {
-      alert(
-        `❌ Stok IMEI ada di toko ${imeiFound.NAMA_TOKO}, bukan di ${TOKO_AKTIF}`
-      );
-      return;
-    }
-
-    // 3. Lanjut jual
-    const payload = {
-      kategoriBarang: imeiFound.KATEGORI_BRAND,
-      namaBrand: imeiFound.NAMA_BRAND,
-      namaBarang: imeiFound.NAMA_BARANG,
-      imei,
-      qty: 1,
-
-      hargaMap: {
-        srp: imeiFound.HARGA_UNIT || 0,
-        grosir: imeiFound.HARGA_GROSIR || 0,
-        reseller: imeiFound.HARGA_RESELLER || 0,
-      },
-    };
-
-    navigate(salesPath(imeiFound.NAMA_TOKO || imeiFound.TOKO || filterToko), {
-      state: {
-        fastSale: true,
-        imeiData: payload,
-      },
-    });
-  };
-
   const handleOpenStockOpname = () => {
     navigate("/stok-opname");
   };
@@ -578,18 +515,7 @@ export default function Dashboard() {
         Dashboard Pusat - CILANGKAP PUSAT
       </h2>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-        <div
-          onClick={() => navigate(salesPath(filterToko))}
-          className="cursor-pointer bg-gradient-to-br from-blue-500 to-blue-700 text-white p-5 rounded-2xl shadow hover:scale-[1.02] transition transform"
-        >
-          <FaStore size={28} />
-          <h3 className="mt-3 font-bold text-lg">Penjualan Pusat</h3>
-          <p className="text-xs opacity-90 mt-1">
-            Melakukan Transaksi Penjualan Langsung Dari Stok CILANGKAP PUSAT.
-          </p>
-        </div>
-
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <div
           onClick={handleOpenStockOpname}
           className="cursor-pointer bg-gradient-to-br from-emerald-500 to-emerald-700 text-white p-5 rounded-2xl shadow hover:scale-[1.02] transition transform"
@@ -652,8 +578,7 @@ export default function Dashboard() {
 
         {/* 2. INFORMASI PENJUALAN */}
         <div
-          onClick={() => navigate(salesPath(filterToko))}
-          className="cursor-pointer bg-white rounded-xl shadow p-4 hover:bg-blue-50"
+          className="bg-white rounded-xl shadow p-4"
         >
           <div className="flex items-center gap-2">
             <FaStore className="text-blue-600" />
@@ -669,12 +594,7 @@ export default function Dashboard() {
 
         {/* 3. TOTAL NOMINAL PENJUALAN PERBULAN */}
         <div
-          onClick={() =>
-            navigate(salesPath(filterToko), {
-              state: { type: "ALL" },
-            })
-          }
-          className="cursor-pointer bg-white rounded-xl shadow p-4 hover:bg-green-50 transition"
+          className="bg-white rounded-xl shadow p-4 transition"
         >
           <div className="flex items-center gap-2">
             <FaMoneyBillWave className="text-green-600" />
@@ -701,12 +621,7 @@ export default function Dashboard() {
 
         {/* 4. PENJUALAN HARI INI */}
         <div
-          onClick={() =>
-            navigate(salesPath(filterToko), {
-              state: { tanggal: todayStr },
-            })
-          }
-          className="cursor-pointer bg-white rounded-xl shadow p-4 hover:bg-indigo-50"
+          className="bg-white rounded-xl shadow p-4"
         >
           <div className="flex items-center gap-2">
             <FaMoneyBillWave className="text-indigo-600" />
@@ -784,12 +699,7 @@ export default function Dashboard() {
 
         {/* 7. INFORMASI PIUTANG */}
         <div
-          onClick={() =>
-            navigate(salesPath(filterToko), {
-              state: { payment: "PIUTANG" },
-            })
-          }
-          className="cursor-pointer bg-white rounded-xl shadow p-4 hover:bg-red-50"
+          className="bg-white rounded-xl shadow p-4"
         >
           <div className="flex items-center gap-2">
             <FaHandHoldingUsd className="text-red-600" />
@@ -809,8 +719,7 @@ export default function Dashboard() {
 
         {/* 8. TOTAL PENJUALAN */}
         <div
-          onClick={() => navigate(salesPath(filterToko))}
-          className="cursor-pointer bg-white rounded-xl shadow p-4 hover:bg-sky-50"
+          className="bg-white rounded-xl shadow p-4"
         >
           <div className="flex items-center gap-2">
             <FaStore className="text-sky-600" />

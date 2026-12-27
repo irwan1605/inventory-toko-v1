@@ -1,4 +1,3 @@
-import { salesPath } from "../../data/TokoLabels";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -1288,27 +1287,6 @@ const rows = useMemo(() => {
                   setPage(1);
                 }}
               />
-              <button
-                onClick={() =>
-                  navigate(salesPath(namaToko), {
-                    state: {
-                      namaToko: namaToko,
-                      source: "DETAIL_STOCK_TOKO",
-                    },
-                  })
-                }
-                className="
-    flex items-center gap-2
-    px-5 py-2 rounded-xl
-    bg-gradient-to-r from-red-500 to-emerald-600
-    hover:from-emerald-600 hover:to-blue-500
-    text-white font-semibold
-    shadow-lg hover:shadow-green-400/50
-    transition-all duration-200
-  "
-              >
-                🛒 PENJUALAN
-              </button>
               <button
                 onClick={exportExcel}
                 className="ml-4 bg-green-600 px-4 py-2 rounded   bg-gradient-to-r from-green-500 to-emerald-600

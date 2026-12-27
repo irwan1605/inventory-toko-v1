@@ -28,8 +28,3 @@ export function storeId(value) {
   if (name === "MARKETPALCE") return 5;
   return ALL_TOKO_IDS.find(id => String(id) === name || TOKO_LABELS[id] === name);
 }
-
-export function salesPath(store) {
-  const id = storeId(store);
-  return id ? "/toko/" + id + "/penjualan" : "/penjualan";
-}

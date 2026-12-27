@@ -17,7 +17,6 @@ import Navbar from "./components/Navbar";
 /* Pages */
 import Dashboard from "./pages/Dashboard";
 import DashboardToko from "./pages/DashboardToko";
-import Products from "./pages/Products";
 import SalesReport from "./pages/Reports/SalesReport";
 import InventoryReport from "./pages/Reports/InventoryReport";
 import UserManagement from "./pages/UserManagement";
@@ -26,20 +25,12 @@ import Login from "./pages/Login";
 import { firebaseError, localMode, emulatorAvailable } from "./lib/firebaseClient";
 import { auth, login, register, logout as signOut, observeSession, watchAdminAvailability, saveStaffProfile } from "./lib/inventory";
 import { startSession, clearSession } from "./utils/sessionManager";
-import TransferBarangPusat from "./pages/Reports/TransferBarangPusat";
 import ServiceHandphone from "./pages/ServiceHandphone";
 import ServiceMotorListrik from "./pages/ServiceMotorListrik";
-import PenjualanHandphone from "./pages/PenjualanHandphone";
-import PenjualanMotorListrik from "./pages/PenjualanMotorListrik";
-import PenjualanAccessories from "./pages/PenjualanAccessories";
 import DataManagement from "./pages/DataManagement";
 import StockAccessories from "./pages/stock/StockAccessories";
 import StockHandphone from "./pages/stock/StockHandphone";
 import StockMotorListrik from "./pages/stock/StockMotorListrik";
-import StockAccessoriesPusat from "./pages/stock/StockAccessoriesPusat";
-import StockHandphonePusat from "./pages/stock/StockHandphonePusat";
-import StockMotorListrikPusat from "./pages/stock/StockMotorListrikPusat";
-import InputPenjualan from "./pages/InputPenjualan";
 import StrukPenjualan from "./pages/StrukPenjualan";
 import StrukPenjualanIMEI from "./pages/StrukPenjualanIMEI";
 import Invoice from "./pages/Invoice";
@@ -63,7 +54,6 @@ import MasterBarang from "./pages/MasterBarang";
 import MasterPembelian from "./pages/MasterPembelian";
 import MasterPayment from "./pages/MasterPayment";
 import MasterKaryawan from "./pages/MasterKaryawan";
-import CardPenjualanToko from "./pages/Toko/CardPenjualanToko/CardPenjualanToko";
 import CardStockOpnameToko from "./pages/Toko/CardStockOpnameToko";
 import CardTransferGudangToko from "./pages/Toko/CardTransferGudangToko";
 import DetailStockAllToko from "./pages/table/DetailStockAllToko";
@@ -97,7 +87,6 @@ function getAllowedTokoIdFromUser(u) {
 function StorePage({ user, children }) {
   const { id, tokoId } = useParams();
   const allowed = getAllowedTokoIdFromUser(user);
-  if (allowed && !id && !tokoId) return <Navigate to={"/toko/" + allowed + "/penjualan"} replace />;
   if (allowed && storeId(id ?? tokoId) !== allowed) {
     return <Navigate to={"/toko/" + allowed} replace />;
   }
@@ -296,11 +285,6 @@ function InventoryApp() {
                   />
 
                   {/* Modul per toko */}
-                  <Route path="/penjualan" element={<StorePage user={user}><CardPenjualanToko /></StorePage>} />
-                  <Route
-                    path="/toko/:tokoId/penjualan"
-                    element={<StorePage user={user}><CardPenjualanToko /></StorePage>}
-                  />
                   <Route path="/laporan-retur" element={<RefundReport />} />
                   <Route
                     path="/print/cetak-invoice-penjualan"
@@ -389,7 +373,6 @@ function InventoryApp() {
                   />
 
                   {/* Produk */}
-                  <Route path="/products" element={<Products />} />
 
                   {/* MASTER MANAGEMENT */}
                   <Route
@@ -430,26 +413,10 @@ function InventoryApp() {
                     element={<ServiceMotorListrik user={user} />}
                   />
 
-                  {/* Penjualan */}
-                  <Route
-                    path="/penjualan-handphone"
-                    element={<PenjualanHandphone />}
-                  />
-                  <Route
-                    path="/penjualan-motor-listrik"
-                    element={<PenjualanMotorListrik />}
-                  />
-                  <Route
-                    path="/accessories"
-                    element={<PenjualanAccessories />}
-                  />
-                  <Route path="/input-penjualan" element={<InputPenjualan />} />
-
                   {/* Sparepart */}
                   <Route path="/modul-sparepart" element={<Sperpart />} />
 
                   {/* ✨ Fitur Baru — Transfer Barang */}
-                  <Route path="/transfer-barang-pusat" element={<ProtectedRoute allowedRoles={["superadmin"]}><TransferBarangPusat /></ProtectedRoute>} />
                   <Route path="/transfer-barang" element={<TransferBarang />} />
 
                   {/* Stok */}
@@ -464,19 +431,6 @@ function InventoryApp() {
                   <Route
                     path="/stock-motor-listrik"
                     element={<StockMotorListrik />}
-                  />
-
-                  <Route
-                    path="/stock-accessories-pusat"
-                    element={<StockAccessoriesPusat />}
-                  />
-                  <Route
-                    path="/stock-handphone-pusat"
-                    element={<StockHandphonePusat />}
-                  />
-                  <Route
-                    path="/stock-motor-listrik-pusat"
-                    element={<StockMotorListrikPusat />}
                   />
 
                   {/* Fallback */}

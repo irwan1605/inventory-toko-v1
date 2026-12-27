@@ -8,7 +8,7 @@ import InventoryReport from "./Reports/InventoryReport";
 import SalesReport from "./Reports/SalesReport";
 import Invoice from "./Invoice";
 import { addPenjualan } from "../services/FirebaseService";
-import { salesPath, storeId } from "../data/TokoLabels";
+import { storeId } from "../data/TokoLabels";
 
 jest.mock("html2canvas", () => jest.fn());
 jest.mock("jspdf", () => jest.fn());
@@ -40,11 +40,10 @@ test.each([Dashboard, DashboardToko, FinanceReport, InventoryReport, SalesReport
   }
 );
 
-test("slug, id, dan nama toko membuka penjualan yang sama", () => {
+test("slug, id, dan nama toko merujuk ke toko yang sama", () => {
   expect(storeId("gas-alam")).toBe(3);
-  expect(salesPath("GAS ALAM")).toBe("/toko/3/penjualan");
-  expect(salesPath("3")).toBe("/toko/3/penjualan");
-  expect(salesPath("semua")).toBe("/penjualan");
+  expect(storeId("GAS ALAM")).toBe(3);
+  expect(storeId("3")).toBe(3);
 });
 
 test("invoice ditulis ke ID Firebase milik toko pilihan", async () => {
