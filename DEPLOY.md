@@ -16,7 +16,7 @@ vercel.cmd whoami
 
 ## Deploy otomatis dari GitHub
 
-Push ke cabang `main` pada [irwan1605/invrntory-toko-v1](https://github.com/irwan1605/invrntory-toko-v1) memicu build produksi di proyek Vercel `inventory-toko-v1`. Nama repositori GitHub memang berbeda dari nama proyek Vercel. Pastikan `REACT_APP_FIREBASE_CONFIG` terisi di lingkungan Production pada pengaturan Vercel.
+Push ke cabang `main` pada [irwan1605/inventory-toko-v1](https://github.com/irwan1605/inventory-toko-v1) memicu build produksi di proyek Vercel `inventory-toko-v1`. Pastikan `REACT_APP_FIREBASE_CONFIG` terisi di lingkungan Production pada pengaturan Vercel.
 
 ```powershell
 git status
