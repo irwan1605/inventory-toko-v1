@@ -23,7 +23,7 @@ export const buildFinalNonImeiStock = ({ transaksi = [], toko = "" }) => {
     // ======================================================
     const status = normalize(trx.STATUS);
 
-    if (!["APPROVED", "REFUND"].includes(status)) {
+    if (!["APPROVED", "APPROVE", "REFUND", "REJECT", "REJEK", "DITOLAK"].includes(status)) {
       return;
     }
 
@@ -114,12 +114,7 @@ export const buildFinalNonImeiStock = ({ transaksi = [], toko = "" }) => {
         stockMap[key] = 0;
       }
 
-      console.log(
-        "REFUND STOCK:",
-        barang,
-        qty,
-        metode
-      );
+
 
       // ======================================================
       // STOCK MASUK
@@ -131,11 +126,10 @@ export const buildFinalNonImeiStock = ({ transaksi = [], toko = "" }) => {
           "TRANSFER_REJECT",
           "REFUND",
           "REJECT",
+          "TRANSFER BARANG",
           "RETUR",
           "VOID OPNAME",
-        ].includes(metode) ||
-        trx?.IS_REFUND === true ||
-        trx?.statusPembayaran === "REFUND"
+        ].includes(metode)
       ) {
         stockMap[key] += Number(qty || 0);
       }
@@ -143,7 +137,7 @@ export const buildFinalNonImeiStock = ({ transaksi = [], toko = "" }) => {
       // ======================================================
       // STOCK KELUAR
       // ======================================================
-      if (["PENJUALAN", "TRANSFER_KELUAR", "STOK OPNAME"].includes(metode)) {
+      if (["PENJUALAN", "TRANSFER_KELUAR", "TRANSFER BARANG KELUAR", "STOK OPNAME"].includes(metode)) {
         stockMap[key] -= qty;
       }
     });

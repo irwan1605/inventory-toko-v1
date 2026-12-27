@@ -1,3 +1,5 @@
+import { readStoreHistory } from "./storeHistory";
+import { buildFinalNonImeiStock as senderStockQty } from "../utils/FungsiTransferBarang/buildFinalNonImeiStock";
 /**
  * =========================================================
  * 🔥 SINGLE SOURCE OF TRUTH — STOCK SYSTEM
@@ -2261,6 +2263,22 @@ export const approveTransferAndMoveStock = async ({
 // ================= APPROVE TRANSFER (FINAL & REALTIME) =================
 // ================= APPROVE + SURAT JALAN =================
 // ================= APPROVE + SURAT JALAN (FINAL FIX 100%) =================
+// Claim a pending request once. Commit both movements, document and status together.
+async function finishTransfer(id, changes, validate) {
+  const status = ref(db, "transfer_barang/" + id + "/status");
+  await get(status);
+  const claim = await runTransaction(status, current =>
+    current === "Pending" ? "Processing" : undefined, { applyLocally: false });
+  if (!claim.committed) throw new Error("Transfer sudah diproses.");
+  try {
+    if (validate) await validate();
+    await update(ref(db), changes);
+  } catch (err) {
+    await runTransaction(status, value => value === "Processing" ? "Pending" : undefined);
+    throw err;
+  }
+}
+
 export const approveTransferFINAL = async ({ transfer }) => {
   // =====================================================
   // 🔐 USER APPROVAL INFO
@@ -2332,8 +2350,8 @@ export const approveTransferFINAL = async ({ transfer }) => {
     throw new Error("Transfer tidak ditemukan");
   }
 
-  if (transferData.status === "Approved") {
-    throw new Error("Transfer sudah di-approve sebelumnya");
+  if (transferData.status !== "Pending") {
+    throw new Error("Transfer sudah diproses");
   }
 
   // =====================================================
@@ -2752,7 +2770,25 @@ export const approveTransferFINAL = async ({ transfer }) => {
   // =====================================================
   // 2️⃣ SIMPAN SURAT JALAN
   // =====================================================
-  await update(sjRef, {
+  const stores = Object.entries((await get(ref(db, "masterToko"))).val() || {});
+  const resolveStore = name => {
+    const matches = stores.filter(([, row]) => row?.nama?.trim().toUpperCase() === name.trim().toUpperCase());
+    if (matches.length !== 1) throw new Error("Periksa Master Toko " + name);
+    return matches[0][0];
+  };
+  const sourceId = resolveStore(tokoPengirim);
+  const targetId = resolveStore(ke);
+  if (sourceId === targetId || !Number.isSafeInteger(safeQty) || safeQty < 1)
+    throw new Error("Periksa tujuan dan jumlah transfer.");
+  const changes = {};
+  const record = (store, row) => {
+    const path = "toko/" + store + "/transaksi/";
+    changes[path + push(ref(db, path)).key] = row;
+  };
+  const stage = (path, data) => {
+    for (const [key, value] of Object.entries(data)) changes[path + "/" + key] = value;
+  };
+  stage("surat_jalan/" + sjRef.key, {
     noSuratJalan,
     tanggal,
     tokoPengirim,
@@ -2805,7 +2841,7 @@ export const approveTransferFINAL = async ({ transfer }) => {
         console.log("🚀 PROSES IMEI:", imei);
       }
       // 🔻 TRANSFER KELUAR
-      await push(ref(db, `toko/${tokoPengirim}/transaksi`), {
+      record(sourceId, {
         TANGGAL_TRANSAKSI: tanggal,
         NO_INVOICE: noDo,
         NO_SURAT_JALAN: noSuratJalan,
@@ -2863,7 +2899,7 @@ export const approveTransferFINAL = async ({ transfer }) => {
 
       // 🔺 TRANSFER MASUK
       // 🔺 TRANSFER MASUK
-      await push(ref(db, `toko/${ke}/transaksi`), {
+      record(targetId, {
         TANGGAL_TRANSAKSI: tanggal,
 
         NO_INVOICE: noSuratJalan,
@@ -2932,7 +2968,7 @@ export const approveTransferFINAL = async ({ transfer }) => {
     // 🔥 NON IMEI ENGINE
     // =====================================================
 
-    await push(ref(db, `toko/${tokoPengirim}/transaksi`), {
+    record(sourceId, {
       TANGGAL_TRANSAKSI: tanggal,
       NO_INVOICE: noDo,
       NO_SURAT_JALAN: noSuratJalan,
@@ -2971,7 +3007,7 @@ export const approveTransferFINAL = async ({ transfer }) => {
       CREATED_AT: approvedAt,
     });
 
-    await push(ref(db, `toko/${ke}/transaksi`), {
+    record(targetId, {
       TANGGAL_TRANSAKSI: tanggal,
       NO_INVOICE: noSuratJalan,
       NO_SURAT_JALAN: noSuratJalan,
@@ -3014,7 +3050,7 @@ export const approveTransferFINAL = async ({ transfer }) => {
   // =====================================================
   // 4️⃣ UPDATE STATUS TRANSFER
   // =====================================================
-  await update(ref(db, `transfer_barang/${id}`), {
+  stage("transfer_barang/" + id, {
     status: "Approved",
     suratJalanId: sjRef.key,
 
@@ -3024,6 +3060,12 @@ export const approveTransferFINAL = async ({ transfer }) => {
     approvedToko,
   });
 
+  await finishTransfer(id, changes, async () => {
+    if (safeImeis.length) return;
+    const rows = await readStoreHistory(db, sourceId, tokoPengirim);
+    const stock = senderStockQty({ transaksi: rows, toko: tokoPengirim, brand, barang });
+    if (stock < safeQty) throw new Error("Stok pengirim tidak mencukupi.");
+  });
   return noSuratJalan;
 };
 
@@ -3041,20 +3083,16 @@ export const rejectTransferFINAL = async ({ transfer }) => {
   }
 
   // 🔁 KEMBALIKAN IMEI KE TOKO ASAL
+  const path = "transfer_barang/" + transfer.id;
+  const changes = { [path + "/status"]: "Rejected", [path + "/rejectedAt"]: Date.now() };
+  // Pending transfers have no stock movement yet. Only release their IMEI reservations.
   for (const imei of transfer.imeis || []) {
-    await update(ref(db, `inventory/${transfer.tokoPengirim}/${imei}`), {
-      STATUS: "AVAILABLE",
-      TRANSFER_ID: null,
-      UPDATED_AT: Date.now(),
-    });
+    const base = "inventory/" + transfer.tokoPengirim + "/" + imei;
+    changes[base + "/STATUS"] = "AVAILABLE";
+    changes[base + "/TRANSFER_ID"] = null;
+    changes[base + "/UPDATED_AT"] = Date.now();
   }
-
-  // 🔄 UPDATE STATUS TRANSFER
-  await update(ref(db, `transfer_barang/${transfer.id}`), {
-    status: "Rejected",
-    rejectedAt: Date.now(),
-  });
-
+  await finishTransfer(transfer.id, changes);
   return true;
 };
 

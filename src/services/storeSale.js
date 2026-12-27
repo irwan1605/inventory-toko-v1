@@ -1,3 +1,4 @@
+import { legacyHistory } from "./storeHistory";
 import { get, push, ref, runTransaction, update } from "firebase/database";
 import { buildFinalNonImeiStock } from "../features/FiturPenjualan/nonImeiStock/buildFinalNonImeiStock";
 import { buildFinalImeiOwnerTracker } from "../utils/stock/stockTransactionOrder";
@@ -72,12 +73,13 @@ export async function commitStoreSale(db, sale) {
     }
   }
   // Retry with the latest store ledger if another cashier commits concurrently.
-  if (!(await get(ledger)).exists()) throw new Error("Stok toko belum tersedia.");
+  const legacy = await legacyHistory(db, sale.tokoId, sale.toko);
+  if (!(await get(ledger)).exists() && !Object.keys(legacy).length) throw new Error("Stok toko belum tersedia.");
   let reason;
   const result = await runTransaction(ledger, current => {
-    if (!current) return null; // Firebase retries a cold local snapshot against the server.
+    if (!current && !Object.keys(legacy).length) return null; // Firebase retries a cold local snapshot against the server.
     try {
-      validateAvailability(Object.values(current),sale);
+      validateAvailability(Object.values({...legacy, ...current}),sale);
       return {...current,...writes};
     } catch (err) { reason=err; return undefined; }
   },{applyLocally:false});

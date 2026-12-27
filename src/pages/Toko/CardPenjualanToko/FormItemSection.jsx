@@ -1,3 +1,5 @@
+import { saleCatalog } from "../../../utils/saleCatalog";
+import { catalogOptions } from "../../../utils/catalogOptions";
 // ===================================================
 // FormItemSection.jsx — FINAL FIX 100% (STABIL)
 // Tahap 2 | INPUT BARANG | IMEI + NON IMEI + BUNDLING
@@ -337,6 +339,8 @@ const finalAvailableStock = useMemo(() => {
 
     // AUTO CREATE FORM
     if (allowManual && items.length === 0) {
+      setEditIndex(null);
+      setShowTable(false);
       safeOnChange([
         {
           id: Date.now(),
@@ -383,7 +387,16 @@ const finalAvailableStock = useMemo(() => {
   };
 
   const handleShowTable = () => {
-    setShowTable(true);
+    if (!showTable || editIndex !== null) {
+      const current = items[editIndex ?? (items.length - 1)];
+      if (!current?.namaBarang || !current.qty || (current.isImei && !current.imeiList?.length)) {
+        alert("Lengkapi barang, jumlah dan IMEI bila diperlukan.");
+        return;
+      }
+      setShowTable(true);
+      setEditIndex(null);
+      return;
+    }
 
     const last = items[items.length - 1];
 
@@ -473,142 +486,11 @@ const finalAvailableStock = useMemo(() => {
     }
   };
 
-  const kategoriList = useMemo(
-    () => masterKategori.map((k) => k.namaKategori),
-    [masterKategori]
-  );
-
-  const brandList = (kategori) => {
-    const map = new Set();
-
-    // =====================================
-    // 🔥 1. AMBIL DARI MASTER BARANG
-    // =====================================
-    masterBarang.forEach((b) => {
-      const kategoriMaster = b.kategoriBarang || b.KATEGORI_BARANG || "";
-
-      const brandMaster = b.namaBrand || b.brand || b.BRAND || "";
-
-      // =====================================
-      // 🔥 FILTER SESUAI KATEGORI
-      // =====================================
-      if (
-        String(kategoriMaster).toUpperCase().trim() ===
-        String(kategori || "")
-          .toUpperCase()
-          .trim()
-      ) {
-        if (brandMaster) {
-          map.add(String(brandMaster).trim());
-        }
-      }
-    });
-
-    // =====================================
-    // 🔥 2. TAMBAHAN DARI STOCK FINAL TOKO
-    // =====================================
-    Object.entries(stockFinalToko || {}).forEach(([key, qty]) => {
-      if (!qty || qty <= 0) return;
-
-      const [brand, namaBarang] = String(key || "").split("|");
-
-      const barangMaster = masterBarang.find(
-        (b) =>
-          String(b.namaBarang || b.barang || "")
-            .toUpperCase()
-            .trim() ===
-          String(namaBarang || "")
-            .toUpperCase()
-            .trim()
-      );
-
-      // =====================================
-      // 🔥 FALLBACK MANUAL
-      // AGAR BARANG:
-      // REFUND / TRANSFER / REJECT
-      // TETAP TERBACA
-      // =====================================
-      // =====================================
-      // 🔥 AMBIL MASTER HARGA
-      // =====================================
-      const masterHarga = masterBarang.find(
-        (m) => normalize(m.namaBarang) === normalize(namaBarang)
-      );
-
-      // =====================================
-      // 🔥 FALLBACK BARANG
-      // =====================================
-      const fallbackBarang = {
-        kategoriBarang: kategori || "ACCESSORIES",
-
-        namaBrand: masterHarga?.namaBrand || brand,
-
-        namaBarang: masterHarga?.namaBarang || namaBarang,
-
-        harga: masterHarga?.harga || {
-          srp: 0,
-          grosir: 0,
-          reseller: 0,
-        },
-      };
-
-      availableImei.forEach((row)=>{
-
-        if(
-            normalize(row.kategoriBarang)!==
-            normalize(kategori)
-        ){
-            return;
-        }
-
-        map.add(row.brand);
-
-    });
-
-      const barangFix = barangMaster || fallbackBarang;
-
-      // =====================================
-      // 🔥 SAFE READ
-      // =====================================
-      const kategoriBarang = barangFix?.kategoriBarang || "";
-
-      if (
-        String(kategoriBarang).toUpperCase().trim() ===
-        String(kategori || "")
-          .toUpperCase()
-          .trim()
-      ) {
-        if (brand) {
-          map.add(String(brand).trim());
-        }
-      }
-    });
-
-    // =====================================
-    // 🔥 3. TAMBAHAN DARI TRANSFER BARANG
-    // =====================================
-    stokToko.forEach((s) => {
-      const kategoriTf = s.kategoriBarang || s.KATEGORI_BARANG || "";
-
-      const brandTf = s.namaBrand || s.brand || s.BRAND || "";
-
-      if (
-        String(kategoriTf).toUpperCase().trim() ===
-        String(kategori || "")
-          .toUpperCase()
-          .trim()
-      ) {
-        if (brandTf) {
-          map.add(String(brandTf).trim());
-        }
-      }
-    });
-
-    // =====================================
-    // 🔥 FINAL SORT
-    // =====================================
-    return [...map].filter(Boolean).sort((a, b) => a.localeCompare(b));
-  };
+  const catalog = useMemo(() => saleCatalog(masterBarang, allTransaksi, tokoLogin),
+    [masterBarang, allTransaksi, tokoLogin]);
+  const kategoriList = useMemo(() => catalogOptions(masterKategori, [
+    ...masterBarang, ...catalog
+  ]).categories, [masterKategori, masterBarang, catalog]);
 
   const barangList = (kategori, brand) => {
     const finalMap = {};
@@ -1345,346 +1227,7 @@ PEMBELIAN + TRANSFER + REFUND + REJECT
 SINGLE SOURCE OF TRUTH
 IMEI + NON IMEI
 ========================================= */
-  const universalStockMap = useMemo(() => {
-    if (!tokoLogin) return {};
 
-    const map = {};
-    const imeiActive = new Set();
-
-    // =====================================
-    // 🔥 LOOP SEMUA TRANSAKSI
-    // =====================================
-    allTransaksi.forEach((t) => {
-      if (!t) return;
-
-      const status = normalize(t.STATUS);
-
-      if (!["APPROVED", "REFUND"].includes(status)) {
-        return;
-      }
-
-      // =====================================
-      // 🔥 TOKO
-      // =====================================
-      const toko = t.NAMA_TOKO || t.toko || t.ke || t.tokoPengirim;
-
-      if (normalize(toko) !== normalize(tokoLogin)) {
-        return;
-      }
-
-      // =====================================
-      // 🔥 METODE
-      // =====================================
-      const metode = normalize(t.PAYMENT_METODE);
-
-      const brand = t.NAMA_BRAND || t.namaBrand || "";
-
-      const barang = t.NAMA_BARANG || t.namaBarang || "";
-
-      const key = `${normalize(brand)}|${normalize(barang)}`;
-
-      // =====================================
-      // 🔥 INIT
-      // =====================================
-      if (!map[key]) {
-        map[key] = 0;
-      }
-
-      // =====================================
-      // 🔥 IMEI
-      // =====================================
-      if (t.IMEI) {
-        const imei = normalize(t.IMEI);
-
-        // STOCK MASUK
-        if (
-          [
-            "PEMBELIAN",
-            "TRANSFER_MASUK",
-            "REFUND",
-            "REJECT",
-            "RETUR",
-            "VOID OPNAME",
-            "READY_RESALE",
-          ].includes(metode)
-        ) {
-          if (!imeiActive.has(imei)) {
-            map[key] += 1;
-            imeiActive.add(imei);
-          }
-        }
-
-        // STOCK KELUAR
-        if (["PENJUALAN", "TRANSFER_KELUAR", "STOK OPNAME"].includes(metode)) {
-          if (imeiActive.has(imei)) {
-            map[key] -= 1;
-            imeiActive.delete(imei);
-          }
-        }
-
-        return;
-      }
-
-      // =====================================
-      // 🔥 NON IMEI
-      // =====================================
-      const qty = Number(t.QTY || t.qty || 0);
-
-      // STOCK MASUK
-      if (
-        [
-          "PEMBELIAN",
-          "TRANSFER_MASUK",
-          "REFUND",
-          "REJECT",
-          "RETUR",
-          "VOID OPNAME",
-        ].includes(metode)
-      ) {
-        map[key] += qty;
-      }
-
-      // STOCK KELUAR
-      if (["PENJUALAN", "TRANSFER_KELUAR", "STOK OPNAME"].includes(metode)) {
-        map[key] -= qty;
-      }
-    });
-
-    // =====================================
-    // 🔥 TRANSFER BARANG MANUAL
-    // =====================================
-    stokToko.forEach((s) => {
-      if (!s) return;
-
-      const key = `${normalize(s.namaBrand || s.brand)}|${normalize(
-        s.namaBarang || s.barang
-      )}`;
-
-      if (!map[key]) {
-        map[key] = 0;
-      }
-
-      // =====================================
-      // 🔥 IMEI
-      // =====================================
-      if (s.imei) {
-        const imei = normalize(s.imei);
-
-        // SKIP SOLD
-        if (stockRealtime?.soldImei?.[imei]) {
-          return;
-        }
-
-        map[key] += 1;
-      }
-
-      // =====================================
-      // 🔥 NON IMEI
-      // =====================================
-      else {
-        map[key] += Number(s.qty || s.QTY || 0);
-      }
-    });
-
-    // =====================================
-    // 🔥 NO NEGATIVE
-    // =====================================
-    Object.keys(map).forEach((k) => {
-      if (map[k] < 0) {
-        map[k] = 0;
-      }
-    });
-
-    Object.keys(map).forEach((key) => {
-      if (refundSoldSet.has(key)) {
-        delete map[key];
-      }
-    });
-
-    return map;
-  }, [allTransaksi, tokoLogin, stokToko, stockRealtime]);
-  // 🔥 taruh DI SINI (di dalam component, sebelum return)
-
-  const getFinalStockBarang = ({ barang, brand, kategoriBarang }) => {
-    const key = `${normalize(brand)}|${normalize(barang)}`;
-
-    // =====================
-    // IMEI
-    // =====================
-    if (isImeiKategori(kategoriBarang)) {
-      return Math.min(Number(universalStockMap[key] || 0), 1);
-    }
-
-    // =====================
-    // NON IMEI
-    // =====================
-    return Number(finalNonImeiStock?.[key] || universalStockMap?.[key] || 0);
-  };
-
-  useEffect(() => {
-    if (DEV) {
-    console.log("🔥 FINAL STOCK:", stockGabunganToko);
-    }
-  }, [stockGabunganToko]);
-
-  const barangByKategoriMap = useMemo(() => {
-    const map = {};
-
-    items.forEach((item, idx) => {
-      // =====================================
-      // 🔥 TEMP MAP ANTI DUPLIKAT
-      // =====================================
-      const tempMap = {};
-
-      // =====================================
-      // 🔥 GABUNGKAN:
-      // 1. NON IMEI
-      // 2. IMEI
-      // =====================================
-      const finalStockGabungan = {
-        ...universalStockMap,
-      };
-
-      Object.entries(finalNonImeiStock || {}).forEach(([k, qty]) => {
-        finalStockGabungan[k] = Math.max(
-          Number(finalStockGabungan[k] || 0),
-          Number(qty || 0)
-        );
-      });
-
-      Object.entries(finalStockGabungan).forEach(([key, qty]) => {
-        // =====================================
-        // 🔥 STOCK HABIS
-        // =====================================
-        if (Number(qty || 0) <= 0) {
-          return;
-        }
-
-        // =====================================
-        // 🔥 SPLIT KEY
-        // =====================================
-        const [brand, namaBarang] = String(key).split("|");
-
-        // =====================================
-        // 🔥 VALIDASI
-        // =====================================
-        if (!brand || !namaBarang) {
-          return;
-        }
-
-        // =====================================
-        // 🔥 CARI MASTER
-        // =====================================
-        const barangMaster = masterBarang.find((b) => {
-          const namaMaster = String(b.namaBarang || b.barang || "")
-            .trim()
-            .toUpperCase();
-
-          const namaStock = String(namaBarang || "")
-            .trim()
-            .toUpperCase();
-
-          return namaMaster === namaStock;
-        });
-
-        // =====================================
-        // 🔥 FALLBACK MANUAL
-        // AGAR BARANG HASIL:
-        // REFUND / TRANSFER / REJECT
-        // TETAP MUNCUL
-        // =====================================
-        const fallbackBarang = {
-          kategoriBarang: item.kategoriBarang || "ACCESSORIES",
-
-          namaBrand: brand,
-
-          namaBarang: namaBarang,
-
-          harga: {
-            srp: 0,
-            grosir: 0,
-            reseller: 0,
-          },
-        };
-
-        const barangFix = barangMaster || fallbackBarang;
-
-        // =====================================
-        // 🔥 FILTER KATEGORI
-        // =====================================
-        if (
-          item.kategoriBarang &&
-          normalize(barangFix?.kategoriBarang) !==
-            normalize(item.kategoriBarang)
-        ) {
-          return;
-        }
-
-        // =====================================
-        // 🔥 FILTER BRAND
-        // =====================================
-        if (item.namaBrand && normalize(brand) !== normalize(item.namaBrand)) {
-          return;
-        }
-
-        // =====================================
-        // 🔥 DUPLICATE KEY
-        // =====================================
-        const duplicateKey = `${normalize(brand)}|${normalize(namaBarang)}`;
-
-        // =====================================
-        // 🔥 SKIP DUPLIKAT
-        // =====================================
-        if (tempMap[duplicateKey]) {
-          return;
-        }
-
-        // =====================================
-        // 🔥 INSERT FINAL
-        // =====================================
-        tempMap[duplicateKey] = {
-          kategoriBarang:
-            barangFix?.kategoriBarang || item.kategoriBarang || "UNKNOWN",
-
-          namaBrand: barangFix?.namaBrand || brand,
-
-          namaBarang: barangFix?.namaBarang || namaBarang,
-
-          harga: barangFix?.harga || {
-            srp: 0,
-            grosir: 0,
-            reseller: 0,
-          },
-
-          stok: Math.max(
-            Number(
-              getFinalStockBarang({
-                barang: barangFix.namaBarang,
-                brand: barangFix.namaBrand,
-                kategoriBarang: barangFix.kategoriBarang,
-              })
-            ),
-            Number(qty || 0)
-          ),
-        };
-      });
-
-      // =====================================
-      // 🔥 FINAL RESULT
-      // =====================================
-      map[idx] = Object.values(tempMap);
-    });
-
-    return map;
-  }, [
-    finalNonImeiStock,
-    masterBarang,
-    items,
-    universalStockMap,
-    stockGabunganToko,
-    stokToko,
-    allTransaksi,
-  ]);
 
   // 🔥 DEBUG DI SINI
   useEffect(() => {
@@ -2005,26 +1548,6 @@ IMEI + NON IMEI
     };
   };
 
-  useEffect(() => {
-    if (!tahap1Valid) return;
-
-    if (items.length === 0) {
-      safeOnChange([
-        {
-          id: Date.now(),
-          kategoriBarang: "",
-          namaBrand: "",
-          namaBarang: "",
-          imei: "",
-          imeiList: [],
-          qty: 0,
-          hargaAktif: 0,
-          isImei: false,
-        },
-      ]);
-    }
-  }, [tahap1Valid]);
-
   /* ================= RENDER ================= */
   return (
     <div
@@ -2043,43 +1566,13 @@ IMEI + NON IMEI
       )}
 
       {items.map((item, idx) => {
-        const barangByKategori = barangByKategoriMap[idx] || [];
-        const barangReady = (barangByKategori || [])
-          .filter((b) => {
-            const key = `${normalize(b.namaBrand)}|${normalize(b.namaBarang)}`;
+        if (editIndex !== null && editIndex !== idx) return null;
+        if (showTable && editIndex === null && items.every(row => row.namaBarang)) return null;
+        const available = catalog.filter(b => b.kategoriBarang === normalize(item.kategoriBarang));
+        const brands = [...new Set(available.map(b => b.namaBrand))].sort();
+        const barangReady = available.filter(b => normalize(b.namaBrand) === normalize(item.namaBrand));
+        const selected = barangReady.find(b => normalize(b.namaBarang) === normalize(item.namaBarang));
 
-            return (
-              Number(
-                universalStockMap[key] ||
-                  stockGabunganToko[key] ||
-                  finalNonImeiStock[key] ||
-                  0
-              ) > 0
-            );
-          })
-          .filter((b) => {
-            // =====================================
-            // 🔥 JIKA BRAND KOSONG
-            // MAKA TAMPILKAN SEMUA
-            // =====================================
-            if (!item.namaBrand) {
-              return true;
-            }
-
-            return normalize(b.namaBrand) === normalize(item.namaBrand);
-          })
-          .filter(
-            (b, i, arr) =>
-              arr.findIndex(
-                (x) =>
-                  normalize(x.namaBrand) === normalize(b.namaBrand) &&
-                  normalize(x.namaBarang) === normalize(b.namaBarang)
-              ) === i
-          );
-        // 🔥 jika sedang edit → tampilkan item yang diedit
-        if (editIndex !== null) {
-          if (editIndex !== idx) return null;
-        }
         // ===============================
         // VALIDASI FINAL UNTUK TOTAL
         // ===============================
@@ -2118,7 +1611,7 @@ IMEI + NON IMEI
                 updateItem(idx, {
                   kategoriBarang: e.target.value,
                   namaBrand: "",
-                  namaBarang: "",
+                  namaBarang: "", imei: "", hargaAktif: 0, hargaMap: {},
                   imeiList: [],
                   qty: 0,
                   isImei: isImeiKategori(e.target.value),
@@ -2140,14 +1633,14 @@ IMEI + NON IMEI
               onChange={(e) =>
                 updateItem(idx, {
                   namaBrand: e.target.value,
-                  namaBarang: "",
+                  namaBarang: "", imei: "", hargaAktif: 0, hargaMap: {},
                   imeiList: [],
                   qty: 0,
                 })
               }
             >
               <option value="">-- Pilih Brand --</option>
-              {brandList(item.kategoriBarang).map((b) => (
+              {brands.map((b) => (
                 <option key={b}>{b}</option>
               ))}
             </select>
@@ -2155,197 +1648,24 @@ IMEI + NON IMEI
             {/* BARANG */}
             <div className="space-y-1">
               <label className="text-xs font-semibold">NAMA BARANG</label>
-              <input
-                list={`barang-${idx}`}
-                className="w-full border rounded-lg p-2"
-                disabled={!item.namaBrand}
-                placeholder="Pilih / ketik nama barang"
+              <select className="w-full border rounded-lg p-2" disabled={!item.namaBrand}
                 value={item.namaBarang || ""}
-                onChange={(e) => {
-                  const val = e.target.value;
-
-                  const barangValid = barangReady.find(
-                    (b) =>
-                      String(b.namaBarang).toUpperCase() ===
-                      String(val).toUpperCase()
-                  );
-
-                  if (!barangValid) {
-                    updateItem(idx, {
-                      namaBarang: val,
-                    });
-                    return;
-                  }
-
-                  const key = `${normalize(barangValid.namaBrand)}|${normalize(
-                    barangValid.namaBarang
-                  )}`;
-
-                  const imeiBarang = imeiByBarang.filter((im) => {
-                    const barang = findBarangUniversal(im);
-
-                    return (
-                      barang &&
-                      normalize(barang.namaBarang) ===
-                        normalize(barangValid.namaBarang)
-                    );
-                  });
-
-                  const stokTersedia = getFinalStockBarang({
-                    barang: barangValid.namaBarang,
-                    brand: barangValid.namaBrand,
-                    kategoriBarang: barangValid.kategoriBarang,
-                  });
-
-                  const isImeiBarang = isImeiKategori(
-                    barangValid.kategoriBarang
-                  );
-
+                onChange={e => {
+                  const product = barangReady.find(b => b.namaBarang === e.target.value);
                   updateItem(idx, {
-                    namaBarang: barangValid.namaBarang,
-                    kategoriBarang: barangValid.kategoriBarang,
-                    isImei: isImeiBarang,
-
-                    // 🔥 RESET IMEI
-                    imei: "",
-                    imeiList: [],
-
-                    hargaMap: barangValid.harga || {},
-                    skemaHarga: "srp",
-                    hargaAktif: Number(barangValid.harga?.srp || 0),
-
-                    qty: isImeiBarang ? 1 : stokTersedia > 0 ? 1 : 0,
+                    namaBarang: product?.namaBarang || "", imei: "", imeiList: [],
+                    hargaMap: product?.harga || {}, skemaHarga: "srp",
+                    hargaAktif: Number(product?.harga.srp || 0), qty: product && !item.isImei ? 1 : 0,
                   });
-                }}
-                onBlur={() => {
-                  const barangValid = barangReady.find(
-                    (b) =>
-                      String(b.namaBarang).toUpperCase() ===
-                      String(item.namaBarang).toUpperCase()
-                  );
-
-                  if (!barangValid) {
-                    // ❗ jangan langsung error
-                    return;
-                  }
-
-                  const key = `${normalize(barangValid.namaBrand)}|${normalize(
-                    barangValid.namaBarang
-                  )}`;
-
-                  const stokTersedia = isImeiKategori(
-                    barangValid.kategoriBarang
-                  )
-                    ? Number(universalStockMap[key] || 0)
-                    : Number(
-                        finalNonImeiStock[key] || universalStockMap[key] || 0
-                      );
-
-                  if (
-                    !isImeiKategori(barangValid.kategoriBarang) &&
-                    stokTersedia <= 0
-                  ) {
-                    alert("❌ Stok barang kosong");
-                    updateItem(idx, {
-                      namaBarang: "",
-                      qty: 0,
-                    });
-                  }
-                }}
-              />
-
-              {/* 🔥 TAMPILKAN INFO STOK REALTIME */}
-              {item.namaBarang && (
-                <div className="text-xs font-semibold">
-                  {item.isImei ? (
-                    <span className="text-blue-600">
-                      📱 Stok IMEI Toko: Stok tersedia:{" "}
-                      {Math.min(
-                        1,
-                        Number(
-                          universalStockMap[
-                            `${normalize(item.namaBrand)}|${normalize(
-                              item.namaBarang
-                            )}`
-                          ] || 0
-                        )
-                      )}
-                    </span>
-                  ) : (
-                    <span className="text-green-600">
-                      📦 Stok Barang Toko:{" "}
-                      {Number(
-                        finalNonImeiStock?.[
-                          `${normalize(item.namaBrand)}|${normalize(
-                            item.namaBarang
-                          )}`
-                        ] ||
-                          universalStockMap?.[
-                            `${normalize(item.namaBrand)}|${normalize(
-                              item.namaBarang
-                            )}`
-                          ] ||
-                          0
-                      )}
-                    </span>
-                  )}
-                </div>
-              )}
+                }}>
+                <option value="">-- Pilih Nama Barang --</option>
+                {barangReady.map(b => <option key={b.namaBarang} value={b.namaBarang}>
+                  {b.namaBarang} · Stok {b.qty}
+                </option>)}
+              </select>
+              {item.kategoriBarang && !available.length && <p>Belum ada stok untuk kategori ini di toko terpilih.</p>}
+              {selected && item.isImei && <p>Stok tersedia: {selected.qty}</p>}
             </div>
-
-            {/* 🔥 DATA LIST SESUAI KATEGORI (ACCESSORIES) */}
-            <datalist id={`barang-${idx}`}>
-              {[
-                ...new Map(
-                  barangReady
-                    .filter((b) => {
-                      const key =
-                        `${normalize(b.namaBrand || b.brand)}|` +
-                        `${normalize(b.namaBarang)}`;
-
-                      return Number(universalStockMap[key] || 0) > 0;
-                    })
-                    .map((b) => [
-                      `${normalize(b.namaBrand)}|${normalize(b.namaBarang)}`,
-                      b,
-                    ])
-                ).values(),
-              ].map((b) => {
-                const key =
-                  `${normalize(b.namaBrand || b.brand)}|` +
-                  `${normalize(b.namaBarang)}`;
-
-                // =====================================
-                // 🔥 FINAL STOCK UNIVERSAL
-                // =====================================
-                const [brand, barang] = key.split("|");
-
-                const barangMaster = masterBarang.find(
-                  (b) => normalize(b.namaBarang) === normalize(barang)
-                );
-                if (DEV) {
-                console.log(
-                  "STOK DROPDOWN",
-                  barang,
-                  finalNonImeiStock?.[key],
-                  universalStockMap?.[key]
-                );
-              }
-                const stokFinal = getFinalStockBarang({
-                  barang,
-                  brand,
-                  kategoriBarang: barangMaster?.kategoriBarang,
-                });
-
-                return (
-                  <option
-                    key={key}
-                    value={b.namaBarang}
-                    label={`${b.namaBarang} | STOCK : ${stokFinal}`}
-                  />
-                );
-              })}
-            </datalist>
 
             {/* SKEMA */}
             <label className="text-xs font-semibold">KATEGORI HARGA</label>
@@ -2403,13 +1723,7 @@ IMEI + NON IMEI
                     // 🔥 FINAL STOCK TOKO
                     // SINGLE SOURCE OF TRUTH
                     // =====================================
-                    const stokTersedia = isImeiKategori(item.kategoriBarang)
-                      ? Number(universalStockMap?.[key] || 0)
-                      : Number(
-                          finalNonImeiStock?.[key] ||
-                            universalStockMap?.[key] ||
-                            0
-                        );
+                    const stokTersedia = selected?.qty || 0;
 
                     // =====================================
                     // 🔥 MINIMAL QTY
@@ -2488,197 +1802,14 @@ IMEI + NON IMEI
                     });
                   }}
                   onBlur={async () => {
-                    const imei = (item.imei || "").trim();
-                    if (soldImeiSet.has(imei)) {
-                      alert(`❌ IMEI ${imei} sudah terjual`);
-
-                      updateItem(idx, {
-                        imei: "",
-                        imeiList: [],
-                        qty: 0,
-                      });
-
-                      return;
-                    }
-                    const finalImei = finalImeiStock?.[imei];
-
-                    if (!finalImei) {
-                      alert(`❌ IMEI ${imei} tidak ditemukan`);
-
-                      updateItem(idx, {
-                        imei: "",
-                        imeiList: [],
-                        qty: 0,
-                      });
-
-                      return;
-                    }
-
-                    if (finalImei.available !== true) {
-                      alert(`❌ IMEI ${imei} SUDAH TERJUAL`);
-                      if (DEV) {
-                      console.log("FINAL IMEI", imei, finalImei);
-                      }
-                      updateItem(idx, {
-                        imei: "",
-                        imeiList: [],
-                        qty: 0,
-                      });
-
-                      return;
-                    }
-                    if (DEV) {
-                    console.log(
-                      "IMEI DEBUG",
-                      "352246838561390",
-                      finalImeiStock["352246838561390"]
-                    );
-                  }
-                    if (!imei) return;
-
-                    /* ===============================
-                       1. CEK IMEI DOUBLE DI FORM
-                    =============================== */
-                    const imeiDipakai = value
-                      .filter((_, i) => i !== idx)
-                      .flatMap((it) => it.imeiList || [])
-                      .map((x) => String(x).trim());
-
-                    if (imeiDipakai.includes(imei)) {
-                      alert("❌ IMEI sudah dipakai di item lain!");
-                      updateItem(idx, {
-                        imei: "",
-                        imeiList: [],
-                        qty: 0,
-                      });
-                      return;
-                    }
-
-                    /* ===============================
-   🔥 VALIDASI FINAL STOCK SOURCE
-   SUPPORT:
-   1. PEMBELIAN
-   2. TRANSFER BARANG
-=============================== */
-
-                    // =====================================
-                    // 🔥 CEK GLOBAL STOCK LAMA
-                    // =====================================
-                    const existsInGlobal =
-                      globalStockMap[imei] && globalStockMap[imei].available;
-
-                    // =====================================
-                    // 🔥 CEK STOK TRANSFER BARANG
-                    // =====================================
-                    const existsInTransfer = stokToko.some(
-                      (s) =>
-                        String(s.imei || "").trim() === imei &&
-                        String(s.status || "AVAILABLE").toUpperCase() ===
-                          "AVAILABLE"
-                    );
-
-                    // =====================================
-                    // 🔥 FINAL VALIDASI
-                    // =====================================
-                    const finalStatus = finalImeiStock?.[imei];
-
-                    if (!finalStatus?.available) {
-                      alert(`❌ IMEI ${imei} SUDAH TERJUAL`);
-
-                      updateItem(idx, {
-                        imei: "",
-                        imeiList: [],
-                        qty: 0,
-                      });
-
-                      return;
-                    }
-
-                    /* ===============================
-                       4. VALIDASI TOKO OWNER
-                       PRIORITAS:
-                       1. TRANSFER
-                       2. PEMBELIAN (LOGIC LAMA)
-                    =============================== */
-
-                    // 🔥 CEK TRANSFER DULU
-                    const tokoTransfer = findTokoByTransfer(imei);
-
-                    if (tokoTransfer) {
-                      if (
-                        String(tokoTransfer).toUpperCase() !==
-                        String(tokoLogin).toUpperCase()
-                      ) {
-                        alert(`❌ IMEI milik toko ${tokoTransfer}`);
-                        updateItem(idx, {
-                          imei: "",
-                          imeiList: [],
-                          qty: 0,
-                        });
+                      const imei = selected?.imeis.find(code => normalize(code) === normalize(item.imei));
+                      if (!imei || items.some((row,i) => i !== idx && row.imeiList?.includes(imei))) {
+                        if (item.imei) alert("IMEI tidak tersedia untuk barang ini atau sudah dipilih.");
+                        updateItem(idx, { imei: "", imeiList: [], qty: 0 });
                         return;
                       }
-                    } else {
-                      // 🔥 FALLBACK KE LOGIC LAMA
-                      const tokoImei = findTokoByImei(imei, allTransaksi);
+                      updateItem(idx, { imei, imeiList: [imei], qty: 1 });
 
-                      if (
-                        tokoImei &&
-                        String(tokoImei).toUpperCase() !==
-                          String(tokoLogin).toUpperCase()
-                      ) {
-                        alert(`❌ IMEI milik toko ${tokoImei}`);
-                        updateItem(idx, {
-                          imei: "",
-                          imeiList: [],
-                          qty: 0,
-                        });
-                        return;
-                      }
-                    }
-                    if (DEV) {
-                    console.log("🔥 STOK TOKO:", stokToko);
-                    }
-                    if (DEV) {
-                    console.log("🔥 IMEI:", imei);
-                    }
-                    /* ===============================
-                       5. AUTO DETECT BARANG
-                       PRIORITAS:
-                       1. PEMBELIAN (LOGIC LAMA)
-                       2. TRANSFER
-                    =============================== */
-                    let autoBarang = findBarangByImei(imei);
-
-                    // fallback transfer
-                    if (!autoBarang) {
-                      autoBarang = findBarangByTransfer(imei);
-                    }
-
-                    // 🔥 SUPER FIX
-                    if (!autoBarang) {
-                      autoBarang = findBarangUniversal(imei);
-                    }
-
-                    if (!autoBarang) {
-                      alert("❌ Data barang IMEI tidak ditemukan");
-                      return;
-                    }
-
-                    /* ===============================
-                       6. UPDATE ITEM
-                    =============================== */
-                    updateItem(idx, {
-                      imei,
-                      imeiList: [imei],
-                      qty: 1,
-                      kategoriBarang: autoBarang.kategoriBarang,
-                      namaBrand: autoBarang.namaBrand,
-                      namaBarang: autoBarang.namaBarang,
-                      hargaMap: autoBarang.hargaMap,
-                      skemaHarga: "srp",
-                      hargaAktif: Number(autoBarang.hargaMap?.srp || 0),
-                      isImei: true,
-                    });
                   }}
                 />
 
@@ -2703,7 +1834,7 @@ IMEI + NON IMEI
                 )}
 
                 <datalist id={`imei-${idx}`}>
-                  {imeiByBarang
+                    {(selected?.imeis || [])
                     .filter((im) =>
                       im.toLowerCase().includes(imeiKeyword.toLowerCase())
                     )
@@ -2777,6 +1908,7 @@ IMEI + NON IMEI
               </thead>
               <tbody>
                 {items.map((it, i) => {
+                  if (!it.namaBarang) return null;
                   const total =
                     Number(it.qty || 0) * Number(it.hargaAktif || 0);
 
@@ -2848,7 +1980,7 @@ IMEI + NON IMEI
           disabled={!allowManual || !tahap1Valid}
           onClick={handleShowTable}
         >
-          ➕ Tambah Barang
+            {showTable && editIndex === null ? "➕ Tambah Barang Lain" : "➕ Tambah Barang"}
         </button>
 
         <button
@@ -2859,7 +1991,9 @@ IMEI + NON IMEI
             last?.imeiList?.forEach((im) =>
               unlockImeiRealtime(im, userLogin.uid || userLogin.username)
             );
-            safeOnChange(items.slice(0, -1));
+              setEditIndex(null);
+              if (items.length <= 1) setShowTable(false);
+              safeOnChange(items.slice(0, -1));
           }}
         >
           ❌ Cancel

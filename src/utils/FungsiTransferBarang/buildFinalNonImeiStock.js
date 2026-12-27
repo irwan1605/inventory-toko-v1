@@ -35,7 +35,7 @@ export const buildFinalNonImeiStock = ({
     stockIndex = new Map();
 
     transaksi.forEach((trx) => {
-      if (!trx) return;
+      if (!trx || ["VOID", "VOIDED", "BATAL", "CANCELLED", "REFUND_DELETED", "PENDING"].includes(normalizeText(trx.STATUS || trx.status))) return;
 
       // Hanya transaksi barang non-IMEI yang memengaruhi index ini.
       if (!isNonImeiItem(trx.IMEI)) {
@@ -62,9 +62,12 @@ export const buildFinalNonImeiStock = ({
           case "RETUR":
           case "TRANSFER_MASUK":
           case "TRANSFER_REJECT":
+          case "REJECT":
+          case "VOID OPNAME":
           case "TRANSFER BARANG":
             return qty;
 
+          case "STOK OPNAME":
           case "PENJUALAN":
           case "TRANSFER_KELUAR":
           case "TRANSFER BARANG KELUAR":

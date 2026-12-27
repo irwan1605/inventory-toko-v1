@@ -224,40 +224,7 @@ function TableTransferBarang({ currentRole }) {
       return;
 
     try {
-      const now = Date.now();
-
-      // 🔁 1. BALIKKAN IMEI KE TOKO PENGIRIM (inventory)
-      if (Array.isArray(r.imeis)) {
-        for (const imei of r.imeis) {
-          await update(ref(db, `inventory/${r.tokoPengirim}/${imei}`), {
-            STATUS: "REFUND",
-            TRANSFER_ID: null,
-            UPDATED_AT: now,
-          });
-        }
-      }
-
-      // 🔁 2. CATAT TRANSAKSI BALIK (TRANSFER_MASUK KE PENGIRIM)
-      await push(ref(db, "transaksi"), {
-        TANGGAL_TRANSAKSI: new Date().toISOString().slice(0, 10),
-        NO_INVOICE: r.noDo || r.id,
-        NAMA_TOKO: r.tokoPengirim,
-        NAMA_BRAND: r.brand,
-        NAMA_BARANG: r.barang,
-        IMEI: Array.isArray(r.imeis) ? r.imeis.join(",") : "",
-        QTY: r.qty || 1,
-        PAYMENT_METODE: "TRANSFER_MASUK",
-        STATUS: "Approved",
-        SOURCE: "REJECT_TRANSFER",
-        CREATED_AT: now,
-      });
-
-      // 🔁 3. UPDATE STATUS TRANSFER
-      await update(ref(db, `transfer_barang/${r.id}`), {
-        status: "Rejected",
-        rejectedAt: now,
-      });
-
+      await FirebaseService.rejectTransferFINAL({transfer: r});
       alert("✅ Transfer di-Reject, stok kembali ke toko pengirim");
     } catch (err) {
       console.error(err);
@@ -766,7 +733,7 @@ function TableTransferBarang({ currentRole }) {
                         onClick={async () => {
                           if (!canReject) return;
 
-                          await handleRejectAndRollback(r); // 🔥 tetap pakai rollback
+                          await handleRejectAndRollback(r);
                         }}
                         className={`px-3 py-2 rounded-lg text-[11px] font-bold
     ${

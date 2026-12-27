@@ -140,11 +140,9 @@ export default function FormPaymentSection({
 
   const paymentMetodeOptions = useMemo(() => {
     return [
-      ...new Set(
-        masterPaymentMetode.flatMap((m) =>
+      ...new Set(["CASH", ...masterPaymentMetode.flatMap((m) =>
           Array.isArray(m.paymentMetode) ? m.paymentMetode : [m.paymentMetode]
-        )
-      ),
+        ).filter(Boolean)]),
     ];
   }, [masterPaymentMetode]);
 
