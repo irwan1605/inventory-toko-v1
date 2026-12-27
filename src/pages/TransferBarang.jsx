@@ -1,3 +1,4 @@
+import { catalogOptions } from "../utils/catalogOptions";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { FaExchangeAlt, FaSearch, FaPlus, FaPrint } from "react-icons/fa";
@@ -350,14 +351,14 @@ export default function TransferBarang() {
   // ✅ OVERRIDE AMAN TANPA MERUSAK LOGIC LAMA
   const isKategoriImeiFinal = isKategoriImei && !isNonImeiKategori;
 
-  const getSafeStokNonImei = () => {
-    const toko = String(form.tokoPengirim || "")
+  const getSafeStokNonImei = (item = form) => {
+    const toko = String(item.tokoPengirim || "")
       .toUpperCase()
       .trim();
-    const brand = String(form.brand || "")
+    const brand = String(item.brand || "")
       .toUpperCase()
       .trim();
-    const barang = String(form.barang || "")
+    const barang = String(item.barang || "")
       .toUpperCase()
       .trim();
 
@@ -365,7 +366,7 @@ export default function TransferBarang() {
     // 1. PRIORITAS: stok_toko
     // =========================
     const stokDb =
-      stokAccessories?.[form.tokoPengirim]?.[form.brand]?.[form.barang];
+      stokAccessories?.[item.tokoPengirim]?.[item.brand]?.[item.barang];
 
     if (stokDb && Number(stokDb) > 0) {
       return Number(stokDb);
@@ -386,24 +387,8 @@ export default function TransferBarang() {
     }
 
     // =========================
-    // 🔥 3. FIX TERAKHIR (WAJIB)
-    // =========================
-    // kalau barang ada di master → anggap stok tersedia minimal 999
-    const existInMaster = masterBarang.some(
-      (b) =>
-        String(b.brand || "")
-          .toUpperCase()
-          .trim() === brand &&
-        String(b.namaBarang || "")
-          .toUpperCase()
-          .trim() === barang
-    );
-
-    if (existInMaster) {
-      return 999; // 🔥 BIAR BISA TRANSFER
-    }
-
-    return 0;
+    // Produk di katalog belum tentu memiliki stok di toko pengirim.
+    return buildFinalNonImeiStock({ transaksi: allTransaksi, toko, brand, barang });
   };
 
   /* ================= DATA ================= */
@@ -1416,101 +1401,12 @@ export default function TransferBarang() {
       .filter(Boolean);
   }, [masterToko]);
 
-  const brandOptions = useMemo(() => {
-    // ================= ACCESSORIES (MASTER ONLY) =================
-    if (form.kategori === "ACCESSORIES") {
-      return [
-        ...new Set(
-          masterBarang
-            .filter(
-              (b) =>
-                String(b.kategoriBarang || "")
-                  .toUpperCase()
-                  .trim() === "ACCESSORIES"
-            )
-            .map((b) => b.brand)
-            .filter(Boolean)
-        ),
-      ];
-    }
-
-    if (!form.kategori || !form.tokoPengirim) return [];
-
-    // ================= ACCESSORIES =================
-    if (form.kategori === "ACCESSORIES") {
-      const brandsFromAccessories = [
-        ...new Set(
-          inventoryAccessories
-            .filter(
-              (i) => i.toko.toUpperCase() === form.tokoPengirim.toUpperCase()
-            )
-            .map((i) => i.namaBrand)
-            .filter(Boolean)
-        ),
-      ];
-
-      // 🔥 fallback ke MASTER BARANG kalau kosong
-      if (brandsFromAccessories.length === 0) {
-        return [
-          ...new Set(
-            masterBarang
-              .filter(
-                (b) =>
-                  String(b.kategoriBarang || "")
-                    .toUpperCase()
-                    .trim() === form.kategori.toUpperCase().trim()
-              )
-              .map((b) => b.brand)
-              .filter(Boolean)
-          ),
-        ];
-      }
-
-      return brandsFromAccessories;
-    }
-
-    // ================= NON ACCESSORIES =================
-    const brandsFromInventory = [
-      ...new Set(
-        inventory
-          .filter(
-            (i) =>
-              isImeiAllowedForTransfer(i.status) &&
-              i.toko.toUpperCase() === form.tokoPengirim.toUpperCase() &&
-              i.kategori.toUpperCase() === form.kategori.toUpperCase()
-          )
-          .map((i) => i.namaBrand)
-          .filter(Boolean)
-      ),
-    ];
-
-    // 🔥 JANGAN UBAH LOGIC LAMA
-    // kalau ada stok → pakai ini
-    if (brandsFromInventory.length > 0) {
-      return brandsFromInventory;
-    }
-
-    // 🔥 kalau tidak ada stok → ambil dari MASTER BARANG
-    return [
-      ...new Set(
-        masterBarang
-          .filter(
-            (b) =>
-              String(b.kategoriBarang || "")
-                .toUpperCase()
-                .trim() === form.kategori.toUpperCase().trim()
-          )
-          .map((b) => b.brand)
-          .filter(Boolean)
-      ),
-    ];
-  }, [
-    inventory,
-    inventoryAccessories,
-    masterBarang,
-    form.tokoPengirim,
-    form.kategori,
-  ]);
+  const { categories, brands: brandOptions, names: barangOptions } = useMemo(() => {
+    const localStock = inventory.filter(i =>
+      normalizeText(i.toko) === normalizeText(form.tokoPengirim) && isImeiAllowedForTransfer(i.status)
+    ).map(i => ({ kategoriBarang: i.kategori, brand: i.namaBrand, namaBarang: i.namaBarang }));
+    return catalogOptions(masterKategori, [...masterBarang, ...localStock], form.kategori, form.brand);
+  }, [masterKategori, masterBarang, inventory, form.tokoPengirim, form.kategori, form.brand]);
 
   // ================= REAL STOCK NON IMEI PER TOKO =================
   const stokNonImeiPerToko = useMemo(() => {
@@ -1542,68 +1438,6 @@ export default function TransferBarang() {
   }, [history]);
 
   // ================= BARANG OPTIONS (DARI STOK TOKO) =================
-  const barangOptions = useMemo(() => {
-    // ================= ACCESSORIES (MASTER ONLY) =================
-    if (form.kategori === "ACCESSORIES") {
-      return [
-        ...new Set(
-          masterBarang
-            .filter(
-              (b) =>
-                String(b.kategoriBarang || "")
-                  .toUpperCase()
-                  .trim() === "ACCESSORIES" &&
-                String(b.brand || "")
-                  .toUpperCase()
-                  .trim() ===
-                  String(form.brand || "")
-                    .toUpperCase()
-                    .trim()
-            )
-            .map((b) => b.namaBarang)
-            .filter(Boolean)
-        ),
-      ];
-    }
-
-    if (!form.kategori || !form.brand) return [];
-
-    if (form.kategori === "ACCESSORIES") {
-      return [
-        ...new Set(
-          inventoryAccessories
-            .filter(
-              (i) =>
-                i.toko.toUpperCase() === form.tokoPengirim.toUpperCase() &&
-                i.namaBrand.toUpperCase() === form.brand.toUpperCase()
-            )
-            .map((i) => i.namaBarang)
-        ),
-      ];
-    }
-
-    // ambil dari MASTER BARANG dulu
-    const masterList = masterBarang
-      .filter(
-        (b) =>
-          String(b.kategoriBarang || "").toUpperCase() ===
-            form.kategori.toUpperCase() &&
-          String(b.brand || "").toUpperCase() === form.brand.toUpperCase()
-      )
-      .map((b) => b.namaBarang);
-
-    // ambil dari INVENTORY
-    const inventoryList = inventory
-      .filter(
-        (i) =>
-          i.kategori?.toUpperCase() === form.kategori.toUpperCase() &&
-          i.namaBrand?.toUpperCase() === form.brand.toUpperCase()
-      )
-      .map((i) => i.namaBarang);
-
-    return [...new Set([...masterList, ...inventoryList])];
-  }, [inventory, masterBarang, form.kategori, form.brand]);
-
   const stokTersedia = useMemo(() => {
     if (!form.tokoPengirim || !form.barang) return 0;
 
@@ -1654,6 +1488,7 @@ export default function TransferBarang() {
     inventory,
     inventoryAccessories,
     stokAccessories,
+    allTransaksi,
     masterBarang,
     form,
     isKategoriImeiFinal,
@@ -2908,7 +2743,7 @@ Barang hanya bisa ditransfer dari stok toko sendiri.`
 
             const stokReal = stokTokoIni
               ? Number(stokTokoIni.qty || 0)
-              : getSafeStokNonImei(); // 🔥 fallback aman
+              : getSafeStokNonImei(item); // 🔥 fallback aman
 
             if (stokReal <= 0) {
               alert(
@@ -3081,9 +2916,9 @@ Barang hanya bisa ditransfer dari stok toko sendiri.`
               }
             >
               <option value="">Pilih Kategori Barang</option>
-              {masterKategori.map((k) => (
-                <option key={k.id} value={k.namaKategori}>
-                  {k.namaKategori}
+              {categories.map((k) => (
+                <option key={k} value={k}>
+                  {k}
                 </option>
               ))}
             </select>
@@ -3092,8 +2927,8 @@ Barang hanya bisa ditransfer dari stok toko sendiri.`
           {/* NAMA BRAND */}
           <div>
             <label className="text-xs font-semibold">Nama Brand</label>
-            <input
-              list="brand-list"
+            <select
+              disabled={!form.kategori}
               className="input"
               value={form.brand}
               onChange={(e) =>
@@ -3105,21 +2940,19 @@ Barang hanya bisa ditransfer dari stok toko sendiri.`
                   qty: 0,
                 }))
               }
-              placeholder="Pilih / ketik nama brand"
-            />
-
-            <datalist id="brand-list">
+            >
+              <option value="">Pilih Nama Brand</option>
               {brandOptions.map((b) => (
-                <option key={b} value={b} />
+                <option key={b} value={b}>{b}</option>
               ))}
-            </datalist>
+            </select>
           </div>
 
           {/* NAMA BARANG */}
           <div>
             <label className="text-xs font-semibold">Nama Barang</label>
-            <input
-              list="barang-list"
+            <select
+              disabled={!form.brand}
               className="input"
               value={form.barang}
               onChange={(e) =>
@@ -3130,14 +2963,12 @@ Barang hanya bisa ditransfer dari stok toko sendiri.`
                   qty: 0,
                 }))
               }
-              placeholder="Pilih / ketik nama barang"
-            />
-
-            <datalist id="barang-list">
+            >
+              <option value="">Pilih Nama Barang</option>
               {barangOptions.map((b) => (
-                <option key={b} value={b} />
+                <option key={b} value={b}>{b}</option>
               ))}
-            </datalist>
+            </select>
           </div>
 
           {/* QTY */}

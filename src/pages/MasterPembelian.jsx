@@ -1,3 +1,4 @@
+import { catalogOptions } from "../utils/catalogOptions";
 // MasterPembelian.jsx — fixed addStock signature (ensure sku passed)
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -134,7 +135,7 @@ export default function MasterPembelian() {
   const TODAY = new Date().toISOString().slice(0, 10);
   const [tokoTujuan, setTokoTujuan] = useState("CILANGKAP PUSAT");
   const [masterToko, setMasterToko] = useState([]);
-  const [kategoriOptions, setKategoriOptions] = useState([]);
+  const [masterKategori, setMasterKategori] = useState([]);
   const [stockSnapshot, setStockSnapshot] = useState({});
   const [masterBarang, setMasterBarang] = useState([]);
   const [masterSupplier, setMasterSupplier] = useState([]);
@@ -196,11 +197,8 @@ export default function MasterPembelian() {
   }, []);
 
   useEffect(() => {
-    setTambahForm((prev) => ({
-      ...prev,
-      barang: "",
-    }));
-  }, [tambahForm.brand]);
+    setBarangKeyword(tambahForm.barang || "");
+  }, [tambahForm.barang]);
 
   const [editData, setEditData] = useState(null);
   const [editAutoSaving, setEditAutoSaving] = useState(false);
@@ -251,7 +249,7 @@ export default function MasterPembelian() {
 
   useEffect(() => {
     const unsub = listenMasterKategoriBarang((rows) => {
-      setKategoriOptions(rows.map((r) => r.namaKategori));
+      setMasterKategori(rows || []);
     });
     return () => unsub && unsub();
   }, []);
@@ -346,9 +344,13 @@ export default function MasterPembelian() {
   useEffect(() => {
     if (!tambahForm.brand || !tambahForm.barang) return;
 
-    const key = `${tambahForm.brand}|${tambahForm.barang}`;
-    const harga = masterBarangMap[key];
-
+    const item = masterBarang.find(b => b.brand === tambahForm.brand && b.namaBarang === tambahForm.barang &&
+      b.kategoriBarang?.trim().toUpperCase() === tambahForm.kategoriBrand);
+    const harga = item && {
+      hargaSRP: item.harga?.srp ?? item.hargaSRP,
+      hargaGrosir: item.harga?.grosir ?? item.hargaGrosir,
+      hargaReseller: item.harga?.reseller ?? item.hargaReseller,
+    };
     if (!harga) return;
 
     setTambahForm((prev) => ({
@@ -357,7 +359,7 @@ export default function MasterPembelian() {
       hargaGrosir: harga.hargaGrosir || 0,
       hargaReseller: harga.hargaReseller || 0,
     }));
-  }, [tambahForm.brand, tambahForm.barang, masterBarangMap]);
+  }, [tambahForm.brand, tambahForm.barang, tambahForm.kategoriBrand, masterBarang]);
 
   const isBandlingItem = selectedMasterBarang?.IS_BANDLING === true;
   const tipeBandling = selectedMasterBarang?.TIPE_BANDLING || "";
@@ -393,65 +395,14 @@ export default function MasterPembelian() {
   // ===============================
   // BRAND LIST DARI MASTER BARANG (REALTIME)
   // ===============================
-  const brandList = useMemo(() => {
-    if (!tambahForm.kategoriBrand) return [];
-
-    const set = new Set();
-
-    masterBarang.forEach((b) => {
-      if (b.kategoriBarang === tambahForm.kategoriBrand && b.brand) {
-        set.add(b.brand);
-      }
-    });
-
-    return Array.from(set).sort();
-  }, [masterBarang, tambahForm.kategoriBrand]);
-
-  // const brandOptions = useMemo(() => {
-  //   return Array.from(
-  //     new Set(masterBarang.map((b) => b.NAMA_BRAND).filter(Boolean))
-  //   );
-  // }, [masterBarang]);
-
-  const namaBarangOptionsEdit = useMemo(() => {
-    return masterBarang
-      .filter(
-        (b) =>
-          (!editData?.brand || b.namaBrand === editData.brand) &&
-          (!editData?.kategoriBrand ||
-            b.kategoriBarang === editData.kategoriBrand)
-      )
-      .map((b) => b.namaBarang)
-      .filter(Boolean);
-  }, [masterBarang, editData?.brand, editData?.kategoriBrand]);
-
-  const namaBarangOptions = useMemo(() => {
-    // ===============================
-    // KHUSUS ACCESSORIES → FULL MASTER BARANG
-    // ===============================
-    if (
-      String(tambahForm.kategoriBrand || "").toUpperCase() === "ACCESSORIES"
-    ) {
-      return masterBarang
-        .filter(
-          (b) => String(b.kategoriBarang || "").toUpperCase() === "ACCESSORIES"
-        )
-        .map((b) => b.namaBarang)
-        .filter(Boolean);
-    }
-
-    // ===============================
-    // DEFAULT (LOGIC LAMA)
-    // ===============================
-    return masterBarang
-      .filter(
-        (b) =>
-          b.kategoriBarang === tambahForm.kategoriBrand &&
-          b.brand === tambahForm.brand
-      )
-      .map((b) => b.namaBarang)
-      .filter(Boolean);
-  }, [masterBarang, tambahForm.brand, tambahForm.kategoriBrand]);
+  const { categories: kategoriOptions, brands: brandList, names: namaBarangOptions } = useMemo(
+    () => catalogOptions(masterKategori, masterBarang, tambahForm.kategoriBrand, tambahForm.brand),
+    [masterKategori, masterBarang, tambahForm.kategoriBrand, tambahForm.brand]
+  );
+  const editOptions = useMemo(
+    () => catalogOptions(masterKategori, masterBarang, editData?.kategoriBrand, editData?.brand),
+    [masterKategori, masterBarang, editData?.kategoriBrand, editData?.brand]
+  );
 
   const filteredBarangOptions = useMemo(() => {
     const keyword = barangKeyword.trim().toLowerCase();
@@ -1495,6 +1446,17 @@ export default function MasterPembelian() {
   };
 
   const handleTambahChange = (keyGroup, value) => {
+    if (keyGroup === "kategoriBrand" || keyGroup === "brand") {
+      setBarangKeyword("");
+      setShowBarangDropdown(false);
+      setSelectedBarangIndex(-1);
+      setTambahForm(prev => ({
+        ...prev, [keyGroup]: value, brand: keyGroup === "brand" ? value : "",
+        barang: "", imeiList: "", qty: KATEGORI_WAJIB_IMEI.includes(keyGroup === "kategoriBrand" ? value : prev.kategoriBrand) ? 0 : 1,
+        hargaSup: "", hargaSRP: 0, hargaGrosir: 0, hargaReseller: 0,
+      }));
+      return;
+    }
     setTambahForm((prev) => {
       const next = { ...prev, [keyGroup]: value };
 
@@ -2686,34 +2648,11 @@ export default function MasterPembelian() {
               <div>
                 <label className="text-xs font-semibold">Nama Brand</label>
 
-                <input
-                  list="brand-master-list"
-                  className="input"
-                  placeholder={
-                    tambahForm.kategoriBrand
-                      ? "Pilih Nama Brand"
-                      : "Pilih Kategori dulu"
-                  }
-                  disabled={!tambahForm.kategoriBrand}
-                  value={tambahForm.brand}
-                  onChange={(e) => {
-                    const val = e.target.value;
-
-                    setTambahForm((prev) => ({
-                      ...prev,
-                      brand: val,
-                      barang: "",
-                      imeiList: "",
-                      qty: 1,
-                    }));
-                  }}
-                />
-
-                <datalist id="brand-master-list">
-                  {brandList.map((b, i) => (
-                    <option key={i} value={b} />
-                  ))}
-                </datalist>
+                <select className="input" disabled={!tambahForm.kategoriBrand}
+                  value={tambahForm.brand} onChange={e => handleTambahChange("brand", e.target.value)}>
+                  <option value="">Pilih Nama Brand</option>
+                  {brandList.map(b => <option key={b} value={b}>{b}</option>)}
+                </select>
               </div>
 
               {/* Nama Barang */}
@@ -3048,21 +2987,15 @@ export default function MasterPembelian() {
               </div>
 
               {/* Brand */}
-              <input
-                list="barang-list-edit"
-                value={editData?.barang || ""}
-                onChange={(e) =>
-                  setEditData((prev) => ({
-                    ...prev,
-                    barang: e.target.value,
-                  }))
-                }
-              />
-
-              <datalist id="barang-list-edit">
-                {namaBarangOptionsEdit.map((nama) => (
-                  <option key={nama} value={nama} />
-                ))}
+              <label className="text-xs font-semibold">Nama Brand
+                <select className="input" value={editData.brand || ""}
+                  onChange={e => setEditData(p => ({...p, brand: e.target.value, barang: ""}))}>
+                  <option value="">Pilih Nama Brand</option>
+                  {editOptions.brands.map(b => <option key={b} value={b}>{b}</option>)}
+                </select>
+              </label>
+              <datalist id="barang-list">
+                {editOptions.names.map(nama => <option key={nama} value={nama} />)}
               </datalist>
 
               {/* Kategori Brand */}
@@ -3076,7 +3009,7 @@ export default function MasterPembelian() {
                   onChange={(e) =>
                     setEditData((p) => ({
                       ...p,
-                      kategoriBrand: e.target.value,
+                      kategoriBrand: e.target.value, brand: "", barang: "",
                     }))
                   }
                 >
