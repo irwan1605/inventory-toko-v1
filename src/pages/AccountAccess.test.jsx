@@ -77,3 +77,28 @@ test("superadmin menyetujui, mengedit dan menghapus profil toko", async () => {
   global.fetch = previousFetch;
   confirm.mockRestore();
 });
+test("password staf wajib cocok dan tidak disimpan di profil",async()=>{
+  onValue.mockImplementation((_,fn)=>{fn({val:()=>({staff:{email:"staff@example.test",role:"admin",toko:2}})});return jest.fn();});
+  const previous = global.fetch;
+  global.fetch = jest.fn(async()=>({ok:true,json:async()=>({updated:true})}));
+  try {
+    render(<AccountAccess user={{role:"superadmin"}} />);
+    const click = name=>fireEvent.click(screen.getByRole("button",{name}));
+    click("Edit Password");
+    const input=screen.getByLabelText("Kata sandi baru");
+    fireEvent.change(input,{target:{value:"example123"}});
+    click("Tampilkan kata sandi");
+    expect(input.type).toBe("text");
+    const confirm=screen.getByLabelText("Konfirmasi kata sandi");
+    expect(confirm.type).toBe("password");
+    fireEvent.change(confirm,{target:{value:"different"}});
+    click("Simpan");
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(global.fetch).not.toHaveBeenCalled();
+    fireEvent.change(confirm,{target:{value:"example123"}});
+    click("Simpan");
+    await screen.findByText(/Password berhasil/);
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({uid:"staff",previousEmail:"staff@example.test",action:"password",password:"example123"});
+    expect(runTransaction).not.toHaveBeenCalled();
+  } finally {global.fetch=previous;}
+});

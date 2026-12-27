@@ -15,6 +15,7 @@ export default function AccountAccess({ user }) {
 
 function Accounts() {
   const [editing, setEditing] = useState(null);
+  const [notice,setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [profiles, setProfiles] = useState({});
@@ -49,6 +50,27 @@ function Accounts() {
   async function submitUser(event) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    if (busy) return;
+    if (editing.passwordOnly) {
+      const password = data.get("password");
+      if (password !== data.get("confirm")) return setError("Konfirmasi kata sandi tidak cocok.");
+      if (localMode) return setError("Perubahan password memerlukan Firebase online.");
+      setBusy(true);
+      setError("");
+      try {
+        const token = await auth.currentUser.getIdToken();
+        const response = await fetch("https://inventory-toko-v1.vercel.app/api/update-staff", {
+          method:"POST", headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
+          redirect:"error", body:JSON.stringify({action:"password",uid:editing.uid,previousEmail:editing.email,password})
+        });
+        const result = await response.json();
+        if (!response.ok || !result.updated) return setError(result.error || "Password gagal diperbarui.");
+        setNotice("Password berhasil diperbarui untuk " + editing.email);
+        setEditing(null);
+      } catch { setError("Periksa sesi dan koneksi Anda."); }
+      finally { setBusy(false); }
+      return;
+    }
     const name = editing.name.trim();
     const email = editing.email.trim().toLowerCase();
     if (!name) return setError("Nama user wajib diisi.");
@@ -59,6 +81,8 @@ function Accounts() {
     setError("");
     try {
       await createStaff(email,data.get("password"),fields);
+      setQuery("");
+      setNotice(email + " ditambahkan. Pilih Setujui untuk memberi akses.");
       setEditing(null);
     } catch (err) {
       setError(err.code === "auth/email-already-in-use" ? "Email sudah digunakan." : "Gagal menambah user. Periksa isian dan koneksi.");
@@ -106,15 +130,16 @@ function Accounts() {
       .join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   return <section className="max-w-6xl mx-auto p-3">
     <button className="float-right rounded-lg bg-indigo-700 text-white px-4 py-2" disabled={busy || !!editing}
-      onClick={() => { setError(""); setEditing({name:"",email:"",role:"picadmin",toko:""}); }}>+ Tambah User</button>
+      onClick={() => { setNotice(""); setError(""); setEditing({name:"",email:"",role:"picadmin",toko:""}); }}>+ Tambah User</button>
     <h1 className="text-2xl font-bold text-slate-800">User Management</h1>
     <p className="mt-1 text-sm text-slate-500">{localMode ? "Akun localhost" : "Akun Firebase"} · Maksimal 3 superadmin</p>
     <input type="search" aria-label="Cari pengguna" placeholder="Cari email, peran, atau toko"
       className="mt-4 w-full max-w-md border rounded-lg px-3 py-2" value={query}
       onChange={event => setQuery(event.target.value)} />
     {editing && <form className="mt-4 rounded-xl border bg-white p-4 space-y-3" onSubmit={submitUser}>
-      <h2 className="font-semibold">{editing.uid ? "Edit User" : "Tambah User"}</h2>
+      <h2 className="font-semibold">{editing.passwordOnly ? "Edit Password - " + editing.email : editing.uid ? "Edit User" : "Tambah User"}</h2>
       <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
+        {!editing.passwordOnly && <>
         <label>Nama user<input className="block w-full border rounded p-2" required maxLength={80} value={editing.name}
           onChange={e => setEditing({...editing,name:e.target.value})} /></label>
         <label>Email<input className="block w-full border rounded p-2" type="email" autoComplete="off" required maxLength={254}
@@ -128,9 +153,10 @@ function Accounts() {
           <option disabled value="">Pilih toko</option>
           {Object.entries(TOKO_LABELS).map(([id,name]) => <option key={id} value={id}>{name}</option>)}
         </select></label>
-        {!editing.uid && ["password","confirm"].map((id,i) => <div key={id}>
-          <label htmlFor={id}>{i ? "Konfirmasi kata sandi" : "Kata sandi"}</label>
-          <PasswordField id={id} name={id} required minLength={6} autoComplete="new-password"
+        </>}
+        {(!editing.uid || editing.passwordOnly) && ["password","confirm"].map((id,i) => <div key={id}>
+          <label htmlFor={id}>{i ? "Konfirmasi kata sandi" : editing.passwordOnly ? "Kata sandi baru" : "Kata sandi"}</label>
+          <PasswordField id={id} name={id} required minLength={editing.passwordOnly ? 8 : 6} maxLength={128} autoComplete="new-password"
             label={i ? "konfirmasi kata sandi" : "kata sandi"} className="w-full rounded border p-2" />
         </div>)}
       </fieldset>
@@ -138,15 +164,19 @@ function Accounts() {
       <button disabled={busy} className="rounded bg-indigo-700 text-white px-4 py-2">Simpan</button>
       <button disabled={busy} type="button" className="ml-4" onClick={() => setEditing(null)}>Batal</button>
     </form>}
+    {notice && !editing && !error && <p role="status" className="mt-3 text-green-700">{notice}</p>}
     {error && <p role="alert" className="text-red-700">{error}</p>}
     <div className="mt-5 overflow-auto rounded-xl border shadow-sm">
       <table className="w-full text-sm text-left">
-        <thead className="bg-indigo-700 text-white"><tr>{["Nama user","Email","Peran","Toko","Status","Akses"].map(h => <th key={h} className="p-4">{h}</th>)}</tr></thead>
-        <tbody>{!rows.length && <tr><td colSpan={6} className="p-5 text-center">{query ? "Pengguna tidak ditemukan" : "Belum ada akun terdaftar"}</td></tr>}{rows.map(([uid, row]) =>
+        <thead className="bg-indigo-700 text-white"><tr>{["Nama user","Email","Peran","Toko","Status","Password","Akses"].map(h => <th key={h} className="p-4">{h}</th>)}</tr></thead>
+        <tbody>{!rows.length && <tr><td colSpan={7} className="p-5 text-center">{query ? "Pengguna tidak ditemukan" : "Belum ada akun terdaftar"}</td></tr>}{rows.map(([uid, row]) =>
           <tr key={uid} className="border-t bg-white">
             <td className="p-4">{row.name || row.email?.split("@")[0] || "—"}</td><td className="p-4">{row.email || uid}</td><td className="p-4">{roleNames[row.role] || "Staf"}</td>
             <td className="p-4">{TOKO_LABELS[row.toko] || (row.deleted ? "—" : "Semua toko")}</td>
             <td className="p-4">{row.deleted ? "Penghapusan tertunda" : row.pendingEmail ? "Simpan ulang email" : row.active ? "Aktif" : "Menunggu"}</td>
+            <td className="p-4">{!row.deleted && ["admin","picadmin"].includes(row.role) ?
+              <button disabled={busy || !!editing || !!row.pendingEmail} className="whitespace-nowrap font-semibold text-indigo-700"
+                onClick={() => {setError("");setNotice("");setEditing({uid,email:row.email,passwordOnly:true});}}>Edit Password</button> : "-"}</td>
             <td className="p-4">{row.role === "superadmin" ? "Penuh" : row.deleted ? <button disabled={busy} className="text-red-700" onClick={() => removeStaff(uid,row)}>Coba hapus lagi</button> :
               <div className="flex gap-3 whitespace-nowrap">
                 <button disabled={busy || !!editing} className="text-indigo-700 font-semibold" onClick={() => save(uid,row,{active:!row.active})}>{row.active ? "Cabut akses" : "Setujui"}</button>

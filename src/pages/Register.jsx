@@ -23,6 +23,8 @@ export default function Register({ register, local = false, watchAvailability })
     event.preventDefault();
     if (busy) return;
     const fields = new FormData(event.currentTarget);
+    const name = fields.get("name").trim();
+    if (!name) return setError("Nama user wajib diisi.");
     const password = fields.get("password");
     if (password !== fields.get("confirm")) {
       setError("Konfirmasi kata sandi tidak cocok.");
@@ -32,8 +34,8 @@ export default function Register({ register, local = false, watchAvailability })
     setError("");
     try {
       const email = fields.get("email").trim();
-      if (admin) await register(email, password, local ? "local" : "superadmin");
-      else await register(email, password, null, { role, toko: Number(fields.get("toko")) });
+      if (admin) await register(email, password, local ? "local" : "superadmin", {name});
+      else await register(email, password, null, { name, role, toko: Number(fields.get("toko")) });
 
     } catch (err) {
       if (["admin/full", "local/full"].includes(err.code)) {
@@ -63,6 +65,7 @@ export default function Register({ register, local = false, watchAvailability })
           <h1 className="text-center mt-3 text-2xl font-bold text-slate-800">Daftar Akun</h1>
           <p className="mb-6 text-center text-slate-500 text-sm">{local ? "Inventory Pusat · Lokal" : "Inventory Pusat"}</p>
           <form onSubmit={submit} className="space-y-4">
+            <label className="block text-xs font-medium text-slate-600">Nama User<input required disabled={busy} name="name" autoComplete="name" maxLength={80} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base text-slate-900" /></label>
             <div>
               <label htmlFor="accountType" className="block text-xs font-medium text-slate-600">Jenis akun</label>
               <select id="accountType" disabled={busy} value={role}

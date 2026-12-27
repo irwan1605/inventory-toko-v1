@@ -1,10 +1,10 @@
 import { register, observeSession } from "./inventory";
-import { set, onValue } from "firebase/database";
+import { set, update, onValue } from "firebase/database";
 import { onAuthStateChanged, createUserWithEmailAndPassword } from "firebase/auth";
 
 jest.mock("./firebaseClient", () => ({ auth: { currentUser: { uid: "new-user" } }, db: {} }));
 jest.mock("firebase/database", () => ({
-  ref: (_, path) => path, set: jest.fn(), onValue: jest.fn(),
+  ref: (_, path) => path, update: jest.fn().mockResolvedValue(undefined), set: jest.fn(), onValue: jest.fn(),
 }));
 jest.mock("firebase/auth", () => ({
   createUserWithEmailAndPassword: jest.fn(),
@@ -24,6 +24,7 @@ test.each(["admin", "picadmin"])("pendaftaran %s menyimpan profil sesuai UID tan
 });
 
 test.each([true, false])("akses inventaris diperiksa setelah klaim, diterima = %s", async allowed => {
+  update.mockResolvedValue(undefined);
   let listener;
   onAuthStateChanged.mockImplementation((_, fn) => { listener = fn; return jest.fn(); });
   createUserWithEmailAndPassword.mockResolvedValue({ user: account });
@@ -37,10 +38,10 @@ test.each([true, false])("akses inventaris diperiksa setelah klaim, diterima = %
   });
   const user = jest.fn();
   const stop = observeSession(user, jest.fn());
-  await Promise.all([register(account.email, "test123", "superadmin"), listener(account)]);
+  await Promise.all([register(account.email, "test123", "superadmin",{name:"Demo"}), listener(account)]);
   expect(set).toHaveBeenCalledWith("superadmins/1", { uid: account.uid, occupied: true });
-  if (allowed) expect(set).toHaveBeenCalledWith("profiles/new-user", {
-    email: account.email, role: "superadmin", active: true
+  if (allowed) expect(update).toHaveBeenCalledWith("profiles/new-user", {
+    name:"Demo", email: account.email, role: "superadmin", active: true
   });
   expect(user).toHaveBeenLastCalledWith(expect.objectContaining({ role: allowed ? "superadmin" : "pending" }));
   stop();

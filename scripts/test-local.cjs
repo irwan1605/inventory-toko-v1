@@ -115,7 +115,15 @@ async function call(action, payload) {
     assert.equal(change.code,200,change.body?.error);
     const updated = await call('signInWithPassword',{email:edit.email,password:passwords.get(fourth.email),returnSecureToken:true});
     assert.equal(updated.localId,fourth.localId);
-    fourth.idToken=updated.idToken;
+    const reset = {action:'password',previousEmail:edit.email,password:crypto.randomBytes(16).toString('hex')};
+    assert.equal((await deleteThroughApi(manager,fourth.localId,reset)).code,403);
+    assert.equal((await deleteThroughApi(owner,owner.localId,reset)).code,409);
+    assert.equal((await deleteThroughApi(owner,fourth.localId,reset)).code,200);
+    const fresh = await call('signInWithPassword',{email:edit.email,password:reset.password,returnSecureToken:true});
+    assert.equal(fresh.localId,fourth.localId);
+    passwords.set(edit.email,reset.password);
+    console.log('PASS: password reset restricted to superadmin, new login works');
+    fourth.idToken=fresh.idToken;
     fourth.email=edit.email;
     const edited = await (await request('profiles/'+fourth.localId,'GET',undefined,owner.idToken)).json();
     assert.equal(edited.email,edit.email);

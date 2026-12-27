@@ -76,6 +76,17 @@ async function handle(req, res, operation) {
       fail(409,"Target harus akun staf.");
     const access = await accessToken();
     if (operation === "update") {
+      if (req.body.action === "password") {
+        const {password,previousEmail} = req.body;
+        if (row.deleted || row.pendingEmail || row.email !== previousEmail) fail(409,"Profil berubah. Periksa kembali akun staf.");
+        if (typeof password !== "string" || password.length < 8 || password.length > 128) fail(400,"Gunakan 8 sampai 128 karakter.");
+        const result = await fetch("https://identitytoolkit.googleapis.com/v1/projects/" + project + "/accounts:update", {
+          method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},
+          body:JSON.stringify({localId:uid,password})
+        });
+        if (!result.ok) fail(400,"Firebase menolak perubahan kata sandi. Periksa akun dan kekuatan kata sandi.");
+        return res.status(200).json({updated:true});
+      }
       await changeEmail(url,current,row,uid,req.body,access);
       return res.status(200).json({updated:true});
     }

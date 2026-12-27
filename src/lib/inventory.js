@@ -1,5 +1,5 @@
 import { deleteUser, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "firebase/auth";
-import { ref, onValue, runTransaction, set, get } from "firebase/database";
+import { ref, onValue, runTransaction, set, update as updateProfile, get } from "firebase/database";
 
 import { auth, db, localMode } from "./firebaseClient";
 export { auth, db };
@@ -38,7 +38,7 @@ export async function claimLocalAdmin() {
 
 export function saveStaffProfile(user, profile) {
   return set(ref(db, "profiles/" + user.uid), {
-    email: user.email, role: profile.role, toko: profile.toko, active: false
+    ...(profile.name ? {name:profile.name} : {}), email: user.email, role: profile.role, toko: profile.toko, active: false
   });
 }
 
@@ -49,7 +49,7 @@ export async function register(email, password, code, profile) {
   }
   const task = createUserWithEmailAndPassword(auth, email.trim(), password)
     .then(async ({ user }) => {
-      if (profile) {
+      if (!code && profile) {
         try {
           await saveStaffProfile(user, profile);
         } catch {
@@ -60,6 +60,7 @@ export async function register(email, password, code, profile) {
       if (!code) return;
       try {
         await claimLocalAdmin();
+        if (profile?.name) return {uid:user.uid, adminName:profile.name};
       } catch (error) {
         if (error.code === "admin/full" || error.code === "local/full") {
           await deleteUser(user);
@@ -113,12 +114,14 @@ export function observeSession(setUser, status) {
       if (!ready) {
         ready = true;
         cache = { ...data }; baseline = data;
-        const user = { username: account.email, name: account.email, role: "superadmin", toko: null };
+        const adminName = failedRequest?.uid === account.uid && failedRequest?.adminName;
+        const user = { username: account.email, name: adminName || account.email, role: "superadmin", toko: null };
         localStorage.setItem("user", JSON.stringify(user));
         setUser(user);
         status("");
         if (account.uid) {
-          set(ref(db, "profiles/" + account.uid), {
+          updateProfile(ref(db, "profiles/" + account.uid), {
+            ...(adminName ? {name:adminName} : {}),
             email: account.email, role: "superadmin", active: true
           }).catch(() => status("Profil superadmin belum dapat disimpan."));
         }
