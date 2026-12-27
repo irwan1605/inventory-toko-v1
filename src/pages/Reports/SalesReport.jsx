@@ -225,7 +225,7 @@ export default function SalesReport() {
           0
         );
 
-        const grandTotalFix = safe(payment.grandTotal);
+        const grandTotalFix = safe(payment.grandTotal) || safe(trx.GRAND_TOTAL) || trx.items.reduce((sum,item)=>sum+safe(item.qty)*safe(item.hargaAktif),0)+safe(payment.nominalMdr);
 
         const kurangBayar =
           nominalPayment < grandTotalFix ? grandTotalFix - nominalPayment : 0;
@@ -243,8 +243,9 @@ export default function SalesReport() {
         // ================= PUSH =================
         const invoice = trx.invoice || trx.NO_INVOICE || trx.noInvoice;
         if (!invoice) return;
-        if (!mapInvoice[invoice]) {
-          mapInvoice[invoice] = {
+        const invoiceKey = JSON.stringify([tokoKey || trx.NAMA_TOKO || trx.tokoId, invoice]);
+        if (!mapInvoice[invoiceKey]) {
+          mapInvoice[invoiceKey] = {
             // 🔥 CORE
             TANGGAL_TRANSAKSI:
               trx.tanggal || trx.TANGGAL_TRANSAKSI || trx.createdAt,

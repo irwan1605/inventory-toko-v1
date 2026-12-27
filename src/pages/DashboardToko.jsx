@@ -398,7 +398,7 @@ export default function DashboardToko(props) {
 
   // 5️⃣ TOTAL UNIT TERJUAL
   const totalUnitTerjual = useMemo(() => {
-    return penjualanToko.length;
+    return penjualanToko.reduce((sum,row) => String(row.STATUS).toUpperCase() === "APPROVED" ? sum + Number(row.QTY || 1) : sum, 0);
   }, [penjualanToko]);
 
   // 6️⃣ INFORMASI PIUTANG

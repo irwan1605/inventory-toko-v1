@@ -20,98 +20,21 @@ import TablePenjualan from "../../table/TablePenjualan";
 import ExportExcelButton from "../../../components/ExportExcelButton";
 import CetakInvoicePenjualan from "../../Print/CetakInvoicePenjualan";
 import { useLocation } from "react-router-dom";
-import { getFinalIMEIStatus } from "../../../utils/imeiStatusEngine";
-import { validateFinalImeiSale } from "../../../utils/validateFinalImeiSale";
-
-import {
-  addPenjualan,
-  kurangiStokToko,
-  kurangiStokImei,
-  ensureImeiInInventory,
-  unlockImeiRealtime,
-  logImeiAudit,
-  saveTransaksiPenjualan,
-  kurangiStokSetelahPenjualan,
-  cekImeiSudahTerjual,
-  lockImeiRealtime,
-  addTransaksi,
-} from "../../../services/FirebaseService";
+import { db } from "../../../lib/firebaseClient";
+import { commitStoreSale } from "../../../services/storeSale";
 import {
   listenPenjualanCached,
   listenStockAllCached,
 } from "../../../services/FirebaseCache";
 
 // ================= UTIL =================
-const genInvoice = () =>
-  `INV-${new Date()
-    .toISOString()
-    .slice(0, 10)
-    .replaceAll("-", "")}-${Math.floor(Math.random() * 10000)}`;
-
-const normalizeText = (v) =>
-  String(v || "")
-    .trim()
-    .toUpperCase();
-
-const normalizeImei = (v) =>
-  String(v || "")
-    .trim()
-    .toUpperCase();
-
-// =====================================
-// 🔥 CEK REFUND READY
-// =====================================
-const isRefundReady = (imei, transaksi = []) => {
-  return transaksi.some((t) => {
-    const metode = String(
-      t.PAYMENT_METODE || t.statusRefund || ""
-    ).toUpperCase();
-
-    return (
-      String(t.IMEI || "").trim() === String(imei || "").trim() &&
-      ["REFUND", "READY_RESALE", "BISA_DIJUAL_LAGI", "AVAILABLE"].includes(
-        metode
-      ) &&
-      String(t.STATUS || "").toUpperCase() === "APPROVED"
-    );
-  });
+const localDate = () => {
+  const now = new Date();
+  return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
 };
+const genInvoice = () => "INV-" + localDate().replaceAll("-", "") + "-" +
+  Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 
-// =====================================
-// 🔥 IMEI BOLEH DIJUAL KEMBALI
-// =====================================
-const isResellAllowed = (imei, detailStockLookup = {}) => {
-  const stock =
-    detailStockLookup?.[imei] ||
-    Object.values(detailStockLookup || {}).find(
-      (x) =>
-        String(x?.imei || "")
-          .trim()
-          .toUpperCase() === String(imei).trim().toUpperCase()
-    );
-
-  if (!stock) return false;
-
-  const lastAction = String(
-    stock.LAST_ACTION ||
-      stock.PAYMENT_METODE ||
-      stock.status ||
-      stock.STATUS ||
-      ""
-  ).toUpperCase();
-
-  return [
-    "PEMBELIAN",
-    "AVAILABLE",
-    "REFUND",
-    "REJECT",
-    "TRANSFER_MASUK",
-    "TRANSFER_REJECT",
-    "READY_RESALE",
-  ].includes(lastAction);
-};
-
-// ================= COMPONENT =================
 export default function CardPenjualanToko() {
   const navigate = useNavigate();
 
@@ -127,8 +50,8 @@ export default function CardPenjualanToko() {
   }, []);
 
   // ================= STATE =================
-  const [formUser, setFormUser] = useState({
-    tanggal: new Date().toISOString().slice(0, 10),
+  const [formUser, setFormUser] = useState(()=>({
+    tanggal: localDate(),
     noFaktur: genInvoice(),
     namaPelanggan: "",
     idPelanggan: "",
@@ -137,7 +60,7 @@ export default function CardPenjualanToko() {
     namaToko: "",
     namaSales: "",
     salesTitipan: "",
-  });
+  }));
 
   const [items, setItems] = useState([]);
   const [payment, setPayment] = useState({});
@@ -152,29 +75,16 @@ export default function CardPenjualanToko() {
   const [printData, setPrintData] = useState(null);
   const [stockRealtime, setStockRealtime] = useState({});
   const location = useLocation();
-  const [listBarang, setListBarang] = useState([]);
-  const [detailStockLookup, setDetailStockLookup] = useState({});
-  const [isStockReady, setIsStockReady] = useState(false);
   const [stockOpnameRows, setStockOpnameRows] = useState([]);
 
   useEffect(() => {
     const unsub = listenStockAllCached((data = {}) => {
-      setDetailStockLookup(data);
       setStockRealtime(data);
 
-      if (data && Object.keys(data).length > 0) {
-        setIsStockReady(true);
-      }
     });
 
     return () => unsub && unsub();
   }, []);
-
-  useEffect(() => {
-    if (DEV) {
-    console.log("PENJUALAN LIST:", penjualanList);
-    }
-  }, [penjualanList]);
 
   useEffect(() => {
     if (!location.state?.fastSale) return;
@@ -202,23 +112,6 @@ export default function CardPenjualanToko() {
     ]);
   }, [location.state]);
 
-  useEffect(() => {
-    if (!formUser.namaToko) return;
-
-    const sync = async () => {
-      for (const item of items) {
-        if (item.isImei && item.imeiList?.length) {
-          await ensureImeiInInventory({
-            tokoNama: formUser.namaToko,
-            imei: item.imeiList[0],
-          });
-        }
-      }
-    };
-
-    sync();
-  }, [items, formUser.namaToko]);
-
   // ================= LISTEN TABLE =================
   useEffect(() => {
     const unsub = listenPenjualanCached((rows) =>
@@ -231,25 +124,6 @@ export default function CardPenjualanToko() {
   const tokoAktifId = useMemo(() => {
     return formUser.namaTokoId || userLogin?.tokoId || null;
   }, [userLogin, formUser.namaTokoId]);
-
-  useEffect(() => {
-    const unlockAll = async () => {
-      for (const item of items) {
-        if (item.isImei) {
-          for (const im of item.imeiList || []) {
-            await unlockImeiRealtime(im, userLogin?.email || "unknown");
-          }
-        }
-      }
-    };
-
-    window.addEventListener("beforeunload", unlockAll);
-
-    return () => {
-      unlockAll();
-      window.removeEventListener("beforeunload", unlockAll);
-    };
-  }, [items]);
 
   useEffect(() => {
     if (!location.state?.fromStockOpname) return;
@@ -351,51 +225,6 @@ export default function CardPenjualanToko() {
     return true;
   };
 
-  const tokoLogin = formUser?.namaToko;
-
-  const imeiValidList = useMemo(() => {
-    if (!penjualanList || !formUser.namaToko) return [];
-
-    return penjualanList
-      .filter(
-        (trx) =>
-          trx.NAMA_TOKO === formUser.namaToko &&
-          trx.IMEI &&
-          trx.STATUS === "Approved"
-      )
-      .map((trx) => String(trx.IMEI).trim());
-  }, [penjualanList, formUser.namaToko]);
-
-  const validatePayment = () => {
-    if (!payment || !payment.grandTotal) {
-      alert("❌ Pembayaran belum lengkap");
-      return false;
-    }
-
-    // CASH
-    if (!payment.splitPayment && payment.paymentMethod === "CASH") {
-      if ((payment.uangDibayar || 0) < payment.grandTotal) {
-        alert("❌ Uang dibayarkan kurang");
-        return false;
-      }
-    }
-
-    // SPLIT PAYMENT
-    if (payment.splitPayment) {
-      const totalSplit = payment.splitPayment.reduce(
-        (s, p) => s + Number(p.nominal || 0),
-        0
-      );
-
-      if (totalSplit < payment.grandTotal) {
-        alert("❌ Total split payment kurang");
-        return false;
-      }
-    }
-
-    return true;
-  };
-
   const normalizeTokoId = (t) => {
     if (!t) return "";
     if (typeof t === "string") return t;
@@ -419,37 +248,6 @@ export default function CardPenjualanToko() {
     );
   }, [formUser]);
 
-  const barangList = listBarang || [];
-
-  const validateStockOwnership = (items, tokoAktif, detailStockLookup) => {
-    if (!detailStockLookup) return null; // 🔥 jangan blok transaksi kalau data belum siap
-
-    const tokoFix = String(tokoAktif || "")
-      .trim()
-      .toUpperCase();
-
-    for (const item of items) {
-      if (!item.isImei) continue;
-
-      const imei = item.imeiList?.[0];
-      if (!imei) continue;
-
-      const stock = detailStockLookup?.[imei];
-
-      if (!stock) continue; // 🔥 jangan error
-
-      const tokoStock = String(stock.toko || "")
-        .trim()
-        .toUpperCase();
-
-      if (tokoStock !== tokoFix) {
-        return `IMEI ${imei} bukan milik toko ${tokoAktif}`;
-      }
-    }
-
-    return null;
-  };
-
   const handleSubmitPenjualan = useCallback(async () => {
     if (loading || submitting) return;
     if (!validate()) return;
@@ -469,200 +267,12 @@ export default function CardPenjualanToko() {
       return;
     }
 
-    // ✅ cek apakah data stok sudah siap
-    const stockReady =
-      detailStockLookup && Object.keys(detailStockLookup).length > 0;
-
-    const imeiLocked = [];
-    const stokRollback = [];
-
     try {
       setSubmitting(true);
-
-      /* =================================================
-         0️⃣ VALIDASI IMEI TERHADAP STOK (NON BLOCKING)
-      ================================================= */
-      for (const item of items) {
-        if (item.isImei) {
-          const imei = item.imeiList?.[0];
-          if (!imei) throw new Error(`IMEI belum dipilih (${item.namaBarang})`);
-
-          const imeiFix = normalizeImei(imei);
-
-          let masihAda = null;
-
-          // 🔥 hanya cek kalau data sudah ready
-          if (stockReady) {
-            for (const [key, val] of Object.entries(detailStockLookup || {})) {
-              if (normalizeImei(key) === imeiFix) {
-                masihAda = val;
-                break;
-              }
-            }
-
-            // ===============================
-            // 🔥 TAMBAHKAN DI SINI
-            // ===============================
-            const statusStock = String(
-              masihAda?.status || masihAda?.STATUS || ""
-            ).toUpperCase();
-
-            if (
-              masihAda &&
-              !["AVAILABLE", "REFUND", "READY"].includes(statusStock)
-            ) {
-              console.warn(
-                "⚠️ Status IMEI bukan AVAILABLE tapi tetap diloloskan:",
-                statusStock
-              );
-            }
-
-            // ===============================
-            // 🔥 VALIDASI EXISTING (JANGAN DIUBAH)
-            // ===============================
-            if (!masihAda) {
-              const adaDiTransaksi = penjualanList.some(
-                (trx) =>
-                  String(trx.IMEI || "").trim() === imeiFix &&
-                  String(trx.STATUS || "").toUpperCase() === "APPROVED"
-              );
-
-              if (!adaDiTransaksi) {
-                throw new Error(`IMEI ${imei} tidak ditemukan di stok`);
-              }
-            }
-          } else {
-            console.warn("⚠️ Skip validasi stok (belum ready)");
-          }
-        }
-      }
-
-      /* =================================================
-         1️⃣ VALIDASI & LOCK IMEI
-      ================================================= */
-      for (const item of items) {
-        const qty = Number(item.qty || 0);
-        const imei = item.isImei ? item.imeiList?.[0] : null;
-
-        if (item.isImei) {
-          if (!imei) throw new Error(`IMEI belum dipilih (${item.namaBarang})`);
-          const finalStatus = getFinalIMEIStatus({
-            imei,
-            detailStock: detailStockLookup,
-          });
-
-          if (
-            ["PENJUALAN", "TRANSFER_KELUAR", "SOLD"].includes(
-              String(finalStatus).toUpperCase()
-            )
-          ) {
-            throw new Error(`IMEI ${imei} sudah TERJUAL`);
-          }
-          if (DEV) {
-          console.log("🔥 FINAL STATUS:", imei, finalStatus);
-          }
-          const canSell = [
-            "AVAILABLE",
-            "REFUND",
-            "REJECT",
-            "TRANSFER_REJECT",
-            "TRANSFER_MASUK",
-            "READY_RESALE",
-            "PEMBELIAN",
-          ].includes(
-            String(finalStatus || "")
-              .trim()
-              .toUpperCase()
-          );
-
-          if (!canSell) {
-            throw new Error(
-              `IMEI ${imei} tidak dapat dijual. Status terakhir = ${finalStatus}`
-            );
-          }
-
-          const sudahAdaDiTable = penjualanList.some((trx) => {
-            const isRefund =
-              String(
-                trx.statusPembayaran || trx.PAYMENT_METODE || trx.STATUS || ""
-              ).toUpperCase() === "REFUND";
-
-            if (isRefund) return false;
-
-            return (
-              Array.isArray(trx.items) &&
-              trx.items.some(
-                (it) =>
-                  Array.isArray(it.imeiList) &&
-                  it.imeiList.some(
-                    (im) => String(im).trim() === String(imei).trim()
-                  )
-              )
-            );
-          });
-
-          const sold = await cekImeiSudahTerjual(imei);
-
-          // =====================================
-          // VALIDASI FINAL BERDASARKAN DETAIL STOCK
-          // =====================================
-          const stockData = detailStockLookup?.[imei];
-
-          const stockFinalStatus = String(
-            stockData?.LAST_ACTION ||
-              stockData?.PAYMENT_METODE ||
-              stockData?.status ||
-              stockData?.STATUS ||
-              ""
-          ).toUpperCase();
-
-          const bolehJual = [
-            "AVAILABLE",
-            "REFUND",
-            "REJECT",
-            "TRANSFER_REJECT",
-            "TRANSFER_MASUK",
-            "READY_RESALE",
-            "PEMBELIAN",
-          ].includes(String(finalStatus || "").toUpperCase());
-          if (DEV) {
-          console.log("🔥 FINAL SALE CHECK", {
-            imei,
-            stockFinalStatus,
-            stockData,
-            bolehJual,
-          });
-        }
-          if (!bolehJual) {
-            throw new Error(`IMEI ${imei} sudah TERJUAL`);
-          }
-
-          const resellAllowed = isResellAllowed(imei, detailStockLookup);
-
-          if (sold && !resellAllowed) {
-            throw new Error(
-              `IMEI ${imei} Cek Stok barang Atau sudah pernah terjual`
-            );
-          }
-
-          await lockImeiRealtime(
-            imei,
-            formUser.namaToko,
-            userLogin?.email || "unknown"
-          );
-
-          imeiLocked.push(imei);
-        } else {
-          if (qty <= 0) throw new Error(`QTY tidak valid (${item.namaBarang})`);
-        }
-      }
-
-      /* =================================================
-         2️⃣ BENTUK TRANSAKSI
-      ================================================= */
       const transaksi = {
-        id: Date.now(),
+
         invoice: formUser.noFaktur,
+        createdBy: userLogin.uid || userLogin.username || "",
         tanggal: formUser.tanggal,
         toko: formUser.namaToko,
         tokoId: tokoIdFix,
@@ -679,69 +289,20 @@ export default function CardPenjualanToko() {
         createdAt: Date.now(),
 
         items: items.map((item) => ({
-          kategoriBarang: item.kategoriBarang,
+          isImei: Boolean(item.isImei || item.imeiList?.length),
+          kategoriBarang: item.kategoriBarang || "",
           namaBrand: item.namaBrand,
           namaBarang: item.namaBarang,
           qty: Number(item.qty || 0),
-          imeiList: item.isImei ? item.imeiList : [],
-          skemaHarga: item.skemaHarga,
+          imeiList: item.imeiList || [],
+          skemaHarga: item.skemaHarga || "",
           hargaAktif: Number(item.hargaAktif || 0),
         })),
       };
-
-      /* =================================================
-         3️⃣ SIMPAN TRANSAKSI
-      ================================================= */
-      const key = await addPenjualan(tokoIdFix, transaksi);
-      if (!key) throw new Error("Gagal menyimpan transaksi");
-
-      await saveTransaksiPenjualan(transaksi);
-
-      /* =================================================
-         4️⃣ CATAT KE TRANSAKSI STOK
-      ================================================= */
-      for (const item of items) {
-        const payload = {
-          TANGGAL_TRANSAKSI: formUser.tanggal,
-          NO_INVOICE: formUser.noFaktur,
-          NAMA_TOKO: formUser.namaToko,
-          NAMA_BRAND: item.namaBrand,
-          NAMA_BARANG: item.namaBarang,
-          QTY: item.isImei ? 1 : Number(item.qty),
-          IMEI: item.isImei ? item.imeiList?.[0] : "",
-          PAYMENT_METODE: "PENJUALAN",
-          STATUS: "Approved",
-        };
-
-        await addTransaksi(tokoIdFix, payload);
-      }
-
-      /* =================================================
-         5️⃣ POTONG STOK
-      ================================================= */
-      await kurangiStokSetelahPenjualan({
-        toko: formUser.namaToko,
-        items,
-      });
-
-      /* =================================================
-         6️⃣ AUDIT IMEI
-      ================================================= */
-      for (const imei of imeiLocked) {
-        try {
-          await logImeiAudit({
-            imei,
-            aksi: "SALE",
-            toko: formUser.namaToko,
-            tokoId: tokoIdFix,
-            invoice: formUser.noFaktur,
-            user: userLogin?.email || "",
-          });
-        } catch {}
-      }
-
-      alert("✅ PENJUALAN BERHASIL");
-
+      const result = await commitStoreSale(db, transaksi);
+      alert(result.detailPending
+        ? "Penjualan tersimpan. Detail IMEI dan audit belum tersinkron. Jangan kirim ulang."
+        : "Penjualan berhasil");
       /* =================================================
          7️⃣ RESET
       ================================================= */
@@ -755,14 +316,6 @@ export default function CardPenjualanToko() {
         noTlpPelanggan: "",
       }));
     } catch (e) {
-      console.error(e);
-
-      for (const imei of imeiLocked) {
-        try {
-          await unlockImeiRealtime(imei);
-        } catch {}
-      }
-
       alert("❌ Penjualan gagal: " + e.message);
     } finally {
       setSubmitting(false);
@@ -840,7 +393,7 @@ export default function CardPenjualanToko() {
               </button>
 
               <button
-                onClick={handleSubmitPenjualan}
+                disabled={submitting} onClick={handleSubmitPenjualan}
                 className="px-4 py-2 bg-green-600 text-white rounded"
               >
                 💾 Submit Penjualan

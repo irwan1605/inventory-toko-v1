@@ -1,125 +1,29 @@
+import { selectReportableSales } from "../utils/sales/selectReportableSales";
 import TOKO_LABELS from "../data/TokoLabels";
 // src/pages/Dashboard.jsx — DASHBOARD PUSAT CILANGKAP PUSAT
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, ClipboardCheck, ArrowLeftRight, ShoppingCart, Receipt, Package, Wallet, CalendarDays, Banknote, Boxes } from "lucide-react";
 import "./DashboardLayout.css";
-
-
-import * as XLSX from "xlsx";
-
 import {
-  BarChart,
-  Bar,
   XAxis,
   YAxis,
   Tooltip,
-  PieChart,
-  Pie,
-  Cell,
   ResponsiveContainer,
   LineChart,
   Line,
   CartesianGrid,
 } from "recharts";
 import CardPenjualanToko from "../features/dashboad/CardPenjualanToko";
-
-import {
-  listenAllTransaksiCached,
-  selectPenjualanRows,
-} from "../services/FirebaseCache";
-
-// 🔥 TAMBAHKAN DISINI
+import { listenAllTransaksiCached } from "../services/FirebaseCache";
 const TOKO_LIST = Object.values(TOKO_LABELS);
 
 export default function Dashboard() {
 
   /* ================= STATE ================= */
   const [dataTransaksi, setDataTransaksi] = useState([]);
-  const [filterType, setFilterType] = useState("semua");
-  const [filterValue, setFilterValue] = useState("");
-  const [filterToko, setFilterToko] = useState("semua");
-  const [filterSales, setFilterSales] = useState("semua");
-  const DEV = process.env.NODE_ENV === "development";
-
-  const [transaksi, setTransaksi] = useState([]);
-  const [penjualanList, setPenjualanList] = useState([]);
-
-  // =====================================
-  // GLOBAL REFUND CHECK
-  // =====================================
-  const isRefundTransaction = (trx = {}) => {
-    const invoice = String(trx?.invoice || trx?.NO_INVOICE || "")
-      .trim()
-      .toUpperCase();
-
-    return (
-      trx?.deleted === true ||
-      trx?.deletedFromPenjualan === true ||
-      trx?.refundProcessed === true ||
-      trx?.refundLocked === true ||
-      trx?.IS_REFUND === true ||
-      trx?.HIDE_FROM_PENJUALAN === true ||
-      trx?.HIDE_FROM_TABLE === true ||
-      String(trx?.STATUS || "").toUpperCase() === "REFUND" ||
-      String(trx?.STATUS || "").toUpperCase() === "REFUND_DELETED" ||
-      String(trx?.statusPembayaran || "").toUpperCase() === "REFUND" ||
-      String(trx?.PAYMENT_METODE || "").toUpperCase() === "REFUND" ||
-      invoice.startsWith("REF-")
-    );
-  };
-
-  const isValidPenjualan = (trx = {}) => {
-    const invoice = String(trx?.invoice || trx?.NO_INVOICE || "")
-      .trim()
-      .toUpperCase();
-
-    const status = String(
-      trx?.STATUS || trx?.status || trx?.statusPembayaran || ""
-    )
-      .trim()
-      .toUpperCase();
-
-    const metode = String(
-      trx?.PAYMENT_METODE || trx?.paymentMetode || trx?.paymentMetodeUser || ""
-    )
-      .trim()
-      .toUpperCase();
-
-    const toko = String(trx?.NAMA_TOKO || trx?.TOKO || trx?.toko || "")
-      .trim()
-      .toUpperCase();
-
-    const isRefund =
-      trx?.deleted === true ||
-      trx?.deletedFromPenjualan === true ||
-      trx?.refundProcessed === true ||
-      trx?.refundLocked === true ||
-      trx?.IS_REFUND === true ||
-      trx?.HIDE_FROM_PENJUALAN === true ||
-      trx?.HIDE_FROM_TABLE === true ||
-      status === "REFUND" ||
-      status === "REFUND_DELETED" ||
-      metode === "REFUND" ||
-      invoice.startsWith("REF-");
-
-    if (isRefund) return false;
-
-    if (metode === "PEMBELIAN") return false;
-    if (metode === "TRANSFER") return false;
-    if (status === "TRANSFER") return false;
-    if (status === "REJECT") return false;
-    if (status === "REJEK") return false;
-    if (status === "DITOLAK") return false;
-    if (status === "VOID") return false;
-
-    return true;
-  };
-
-  // ================== DASHBOARD PENJUALAN (SUMBER: TABLE PENJUALAN) ==================
-  // ================= DASHBOARD DARI DATA TRANSAKSI PENJUALAN =================
-  const todayStr = new Date().toISOString().slice(0, 10);
-
+  useEffect(()=>listenAllTransaksiCached(setDataTransaksi),[]);
+  const penjualanList = useMemo(()=>selectReportableSales(dataTransaksi),[dataTransaksi]);
   // Satu agregasi untuk seluruh KPI penjualan. Dengan begitu satu snapshot
   // Firebase tidak dipindai ulang oleh setiap card dan komponen anak.
   const dashboardSummary = useMemo(() => {
@@ -147,9 +51,11 @@ export default function Dashboard() {
         },
       ])
     );
+    const daily = new Map();
+    const monthly = new Map();
 
     for (const trx of penjualanList) {
-      if (!isValidPenjualan(trx)) continue;
+
 
       const invoice = String(
         trx?.invoice || trx?.NO_INVOICE || trx?.noInvoice || ""
@@ -183,13 +89,17 @@ export default function Dashboard() {
       const isPiutang =
         String(trx?.SYSTEM_PAYMENT || "").toUpperCase() === "PIUTANG" ||
         String(trx?.systemPayment || "").toUpperCase() === "PIUTANG" ||
-        String(trx?.paymentMethod || "").toUpperCase() === "KREDIT" ||
+        String(trx?.payment?.paymentMethod || trx?.paymentMethod || "").toUpperCase() === "KREDIT" ||
         String(trx?.PAYMENT_METODE || "").toUpperCase() === "KREDIT";
-      if (isPiutang) invoicePiutang.add(invoice);
+      if (isPiutang) invoicePiutang.add(key);
+      const day = date.toISOString().slice(0,10);
+      const month = day.slice(0,7);
+      daily.set(day,(daily.get(day)||0)+total);
+      monthly.set(month,(monthly.get(month)||0)+total);
 
       if (tanggal === todayLocal) {
-        if (!invoiceHari.has(invoice)) {
-          invoiceHari.add(invoice);
+        if (!invoiceHari.has(key)) {
+          invoiceHari.add(key);
           totalNominalHariIni += total;
         }
         if (tokoMap[toko] && !invoiceHariToko.has(key)) {
@@ -203,15 +113,15 @@ export default function Dashboard() {
         date.getMonth() === currentMonth &&
         date.getFullYear() === currentYear
       ) {
-        if (!invoiceBulan.has(invoice)) {
-          invoiceBulan.add(invoice);
+        if (!invoiceBulan.has(key)) {
+          invoiceBulan.add(key);
           totalNominalBulanIni += total;
           totalBarangTerjualBulanIni += qty;
         }
         if (tokoMap[toko] && !invoiceBulanToko.has(key)) {
           invoiceBulanToko.add(key);
           tokoMap[toko].omzetBulanIni += total;
-          tokoMap[toko].transaksiBulanIni += qty;
+          tokoMap[toko].transaksiBulanIni += 1;
         }
       }
     }
@@ -222,6 +132,8 @@ export default function Dashboard() {
 
     return {
       totalTransaksiHariIni: invoiceHari.size,
+      omzetPerHari: Array.from(daily,([tanggal,omzet])=>({tanggal,omzet})).sort((a,b)=>a.tanggal.localeCompare(b.tanggal)),
+      omzetPerBulan: Array.from(monthly,([bulan,omzet])=>({bulan,omzet})).sort((a,b)=>a.bulan.localeCompare(b.bulan)),
       totalNominalHariIni,
       totalNominalBulanIni,
       totalBarangTerjualBulanIni,
@@ -229,269 +141,15 @@ export default function Dashboard() {
       dataToko,
     };
   }, [penjualanList]);
-
-  /* ================= LISTENER ================= */
-
-
-
-  // =======================================================
-  // LISTEN SEMUA TRANSAKSI (UNTUK OMZET, PIUTANG, DLL)
-  // =======================================================
-  useEffect(() => {
-    const unsub = listenAllTransaksiCached((listRaw = []) => {
-      setTransaksi(Array.isArray(listRaw) ? listRaw : []);
-      setPenjualanList(selectPenjualanRows(listRaw));
-      const formatted = (listRaw || []).map((r) => ({
-        ...r,
-        id: r.id,
-        TANGGAL_TRANSAKSI: r.TANGGAL_TRANSAKSI || r.TANGGAL || "",
-        NO_INVOICE: r.NO_INVOICE || "",
-        NAMA_USER: r.NAMA_USER || "",
-        NO_HP_USER: r.NO_HP_USER || "",
-        NAMA_PIC_TOKO: r.NAMA_PIC_TOKO || "",
-        NAMA_SALES: r.NAMA_SALES || "",
-        TITIPAN_REFERENSI: r.TITIPAN_REFERENSI || "",
-        NAMA_TOKO: String(r.NAMA_TOKO || r.TOKO || ""),
-        TOKO: String(r.NAMA_TOKO || r.TOKO || ""),
-        NAMA_BRAND: r.NAMA_BRAND || r.BRAND || "",
-        NAMA_BARANG: r.NAMA_BARANG || r.BARANG || "",
-        QTY: Number(r.QTY || 0),
-        NOMOR_UNIK: r.NOMOR_UNIK || r.IMEI || r.NO_DINAMO || r.NO_RANGKA || "",
-        IMEI: r.IMEI || "",
-        NO_DINAMO: r.NO_DINAMO || "",
-        NO_RANGKA: r.NO_RANGKA || "",
-        KATEGORI_HARGA: r.KATEGORI_HARGA || "",
-        HARGA_UNIT: Number(r.HARGA_UNIT || r.HARGA || 0),
-        PAYMENT_METODE: r.PAYMENT_METODE || "",
-        SYSTEM_PAYMENT: r.SYSTEM_PAYMENT || "",
-        MDR: Number(r.MDR || 0),
-        POTONGAN_MDR: Number(r.POTONGAN_MDR || 0),
-        NO_ORDER_KONTRAK: r.NO_ORDER_KONTRAK || "",
-        TENOR: r.TENOR || "",
-        DP_USER_MERCHANT: Number(r.DP_USER_MERCHANT || 0),
-        DP_USER_TOKO: Number(r.DP_USER_TOKO || 0),
-        REQUEST_DP_TALANGAN: Number(r.REQUEST_DP_TALANGAN || 0),
-        KETERANGAN: r.KETERANGAN || "",
-        STATUS: r.STATUS || "Pending",
-        TOTAL:
-          Number(r.TOTAL) ||
-          Number(r.QTY || 0) * Number(r.HARGA_UNIT || r.HARGA || 0),
-      }));
-
-      setDataTransaksi(formatted);
-
-    });
-
-    return () => unsub && unsub();
-  }, []);
-
-  // ==========================
-  // STOCK BY TOKO (SINGLE SOURCE OF TRUTH)
-  // ==========================
-  const stokByToko = useMemo(() => {
-    const map = {};
-
-    transaksi.forEach((t) => {
-      if (t.STATUS !== "Approved") return;
-
-      const toko = t.NAMA_TOKO;
-      if (!map[toko]) map[toko] = {};
-
-      const key = t.IMEI || t.SKU || t.NAMA_BARANG;
-      const qty = t.IMEI ? 1 : Number(t.QTY || 0);
-
-      if (!map[toko][key]) map[toko][key] = 0;
-
-      if (["PEMBELIAN", "TRANSFER_MASUK"].includes(t.PAYMENT_METODE)) {
-        map[toko][key] += qty;
-      }
-
-      if (["PENJUALAN", "TRANSFER_KELUAR"].includes(t.PAYMENT_METODE)) {
-        map[toko][key] -= qty;
-      }
-    });
-
-    return map;
-  }, [transaksi]);
-
-  // =======================================================
-  // FILTERING (UNTUK CHART & INFO)
-  // =======================================================
-  const filteredData = useMemo(() => {
-    let f = dataTransaksi;
-
-    if (filterToko !== "semua") {
-      f = f.filter((r) => (r.NAMA_TOKO || r.TOKO) === filterToko);
-    }
-    if (filterSales !== "semua") {
-      f = f.filter((r) => r.NAMA_SALES === filterSales);
-    }
-
-    if (filterType !== "semua" && filterValue) {
-      const val = new Date(filterValue);
-      f = f.filter((r) => {
-        const d = new Date(r.TANGGAL_TRANSAKSI);
-        if (isNaN(d.getTime())) return false;
-
-        if (filterType === "hari") {
-          return (
-            d.toISOString().slice(0, 10) === val.toISOString().slice(0, 10)
-          );
-        }
-        if (filterType === "bulan") {
-          return (
-            d.getFullYear() === val.getFullYear() &&
-            d.getMonth() === val.getMonth()
-          );
-        }
-        if (filterType === "tahun") {
-          return d.getFullYear() === val.getFullYear();
-        }
-        return true;
-      });
-    }
-
-    return f;
-  }, [dataTransaksi, filterType, filterValue, filterToko, filterSales]);
-  if (DEV) {
-    console.log("SALES REPORT TOTAL =", filteredData.length);
-  }
-  if (DEV) {
-    console.log("DASHBOARD TOTAL =", dashboardSummary.totalTransaksiHariIni);
-  }
-  if (DEV) {
-    console.log("DASHBOARD TRANSAKSI =", dashboardSummary.totalTransaksiHariIni);
-  }
-  const dataHariIni = useMemo(() => {
-    return filteredData.filter(
-      (x) =>
-        x.TANGGAL_TRANSAKSI && x.TANGGAL_TRANSAKSI.slice(0, 10) === todayStr
-    );
-  }, [filteredData, todayStr]);
-
-  // =======================================================
-  // METRIK DASHBOARD PUSAT
-  // =======================================================
-  const totalOmzet = useMemo(() => {
-    return filteredData
-      .filter((x) => x.STATUS === "Approved")
-      .reduce((a, b) => a + Number(b.TOTAL || 0), 0);
-  }, [filteredData]);
-
-  const totalStockSemuaToko = useMemo(() => {
-    return Object.values(stokByToko || {}).reduce((sum, tokoData) => {
-      return (
-        sum +
-        Object.values(tokoData || {}).reduce((s, v) => s + Number(v || 0), 0)
-      );
-    }, 0);
-  }, [stokByToko]);
-
-  const totalPenjualan = useMemo(() => {
-    return filteredData.filter((x) => x.STATUS === "Approved").length;
-  }, [filteredData]);
-
-  const totalPending = useMemo(() => {
-    return filteredData.filter((x) => x.STATUS === "Pending").length;
-  }, [filteredData]);
-
-  const totalPiutang = useMemo(() => {
-    return filteredData
-      .filter((x) => x.SYSTEM_PAYMENT === "PIUTANG" && x.STATUS === "Approved")
-      .reduce((a, b) => a + Number(b.TOTAL || 0), 0);
-  }, [filteredData]);
-
-  // =======================================================
-  // DATA UNTUK CHART
-  // =======================================================
-  const COLORS = [
-    "#2563EB",
-    "#10B981",
-    "#F59E0B",
-    "#EF4444",
-    "#8B5CF6",
-    "#14B8A6",
-    "#F97316",
-    "#3B82F6",
-  ];
-
-  const registeredTokoSet = useMemo(() => {
-    return new Set(TOKO_LIST.map((t) => t.toUpperCase().trim()));
-  }, []);
-
-  const omzetPerToko = useMemo(() => {
-    const map = {};
-
-    filteredData.forEach((x) => {
-      let tokoRaw = x.NAMA_TOKO ?? x.TOKO;
-
-      // 🔥 FORCE STRING + SAFETY
-      if (typeof tokoRaw !== "string") {
-        if (tokoRaw === null || tokoRaw === undefined) return;
-        tokoRaw = String(tokoRaw);
-      }
-
-      const toko = tokoRaw.toUpperCase().trim();
-
-      // 🔥 FILTER TOKO RESMI SAJA
-      if (!registeredTokoSet.has(toko)) return;
-
-      map[toko] = (map[toko] || 0) + Number(x.TOTAL || 0);
-    });
-
-    return Object.entries(map).map(([toko, omzet]) => ({
-      toko,
-      omzet,
-    }));
-  }, [filteredData, registeredTokoSet]);
-
-  const omzetPerSales = useMemo(() => {
-    const map = {};
-    filteredData.forEach((x) => {
-      const s = x.NAMA_SALES || "Tidak diketahui";
-      map[s] = (map[s] || 0) + Number(x.TOTAL || 0);
-    });
-    return Object.entries(map).map(([sales, omzet]) => ({ sales, omzet }));
-  }, [filteredData]);
-
-  const omzetPerHari = useMemo(() => {
-    const map = {};
-    filteredData.forEach((x) => {
-      if (!x.TANGGAL_TRANSAKSI) return;
-      const tgl = new Date(x.TANGGAL_TRANSAKSI).toISOString().slice(0, 10);
-      map[tgl] = (map[tgl] || 0) + Number(x.TOTAL || 0);
-    });
-    return Object.entries(map)
-      .map(([tanggal, omzet]) => ({ tanggal, omzet }))
-      .sort((a, b) => new Date(a.tanggal) - new Date(b.tanggal));
-  }, [filteredData]);
-
-  const omzetPerBulan = useMemo(() => {
-    const map = {};
-    filteredData.forEach((x) => {
-      if (!x.TANGGAL_TRANSAKSI) return;
-      const d = new Date(x.TANGGAL_TRANSAKSI);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
-        2,
-        "0"
-      )}`;
-      map[key] = (map[key] || 0) + Number(x.TOTAL || 0);
-    });
-    return Object.entries(map)
-      .map(([bulan, omzet]) => ({ bulan, omzet }))
-      .sort((a, b) => new Date(a.bulan) - new Date(b.bulan));
-  }, [filteredData]);
-
-  // =======================================================
-  // EXPORT EXCEL (TANPA TABLE)
-  // =======================================================
-  const exportExcel = () => {
-    const ws = XLSX.utils.json_to_sheet(filteredData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Dashboard_Pusat");
-    XLSX.writeFile(wb, "Dashboard_Pusat.xlsx");
-  };
-
+  const {omzetPerHari,omzetPerBulan}=dashboardSummary;
+  const totalStockSemuaToko = useMemo(()=>dataTransaksi.reduce((total,row)=>{
+    if (!["APPROVED","REFUND"].includes(String(row.STATUS).toUpperCase())) return total;
+    const method=String(row.PAYMENT_METODE).toUpperCase();
+    const qty=row.IMEI && !["NON-IMEI","NONIMEI","-"].includes(row.IMEI) ? 1 : Math.abs(Number(row.QTY)||0);
+    if(["PEMBELIAN","TRANSFER_MASUK","TRANSFER_REJECT","REFUND","RETUR","VOID OPNAME"].includes(method)) return total+qty;
+    if(["PENJUALAN","TRANSFER_KELUAR","STOK OPNAME","REJECT"].includes(method)) return total-qty;
+    return total;
+  },0),[dataTransaksi]);
   const purchases = dataTransaksi.filter(x=>x.PAYMENT_METODE==="PEMBELIAN" && x.STATUS==="Approved");
   const transfers = new Set(dataTransaksi.filter(x=>["TRANSFER_MASUK","TRANSFER_KELUAR"].includes(
     String(x.PAYMENT_METODE || "").toUpperCase())).map(x=>x.NO_SURAT_JALAN).filter(Boolean));
@@ -502,7 +160,7 @@ export default function Dashboard() {
     ["Transaksi hari ini",number(dashboardSummary.totalTransaksiHariIni),Receipt,"/sales-report"],
     ["Penjualan bulan ini",money(dashboardSummary.totalNominalBulanIni),CalendarDays,"/sales-report"],
     ["Terjual bulan ini",number(dashboardSummary.totalBarangTerjualBulanIni)+" unit",Package,"/sales-report"],
-    ["Nilai pembelian",money(purchases.reduce((sum,x)=>sum+Number(x.TOTAL||0),0)),ShoppingCart,"/master-pembelian"],
+    ["Nilai pembelian",money(purchases.reduce((sum,x)=>sum+Number(x.TOTAL||Number(x.QTY||0)*Number(x.HARGA_UNIT||0)),0)),ShoppingCart,"/master-pembelian"],
     ["Stok masuk",number(purchases.reduce((sum,x)=>sum+(x.IMEI ? 1 : Number(x.QTY||0)),0))+" unit",Boxes,"/laporan-summary-pembelian"],
     ["Transfer gudang",number(transfers.size)+" surat jalan",ArrowLeftRight,"/laporan-summary-transfer"],
     ["Piutang aktif",number(dashboardSummary.totalPiutangAktif)+" transaksi",Wallet,"/sales-report"]

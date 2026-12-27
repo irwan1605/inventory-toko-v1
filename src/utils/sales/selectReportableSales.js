@@ -34,9 +34,19 @@ export const isReportableSale = (row = {}) => {
 export const selectReportableSales = (rows = []) => {
   const invoiceMap = new Map();
 
-  rows.forEach((row) => {
-    if (!isReportableSale(row)) return;
-    const invoice = normalize(getSalesInvoice(row));
+  rows.forEach((source) => {
+    // Approved StoreWorkspace sales are single rows. POS stock movements have a saleId.
+    const staffSale = source?.createdBy && !source.saleId && !source.items &&
+      normalize(source.PAYMENT_METODE)==="PENJUALAN" && normalize(source.STATUS)==="APPROVED" &&
+      source.NO_INVOICE && source.NAMA_BARANG && source.QTY>0 && source.HARGA_UNIT>0;
+    const row = staffSale ? {
+      ...source, invoice:source.NO_INVOICE, toko:source.NAMA_TOKO, tanggal:source.TANGGAL_TRANSAKSI,
+      payment:{grandTotal:Number(source.QTY)*Number(source.HARGA_UNIT)},
+      items:[{namaBarang:source.NAMA_BARANG,namaBrand:source.NAMA_BRAND || "",
+        qty:Number(source.QTY),hargaAktif:Number(source.HARGA_UNIT)}]
+    } : source;
+    if (!row || !isReportableSale(row)) return;
+    const invoice = JSON.stringify([normalize(row.toko || row.NAMA_TOKO || row.tokoId), normalize(getSalesInvoice(row))]);
     const previous = invoiceMap.get(invoice);
     const currentTime = Number(row.createdAt || row.CREATED_AT || 0);
     const previousTime = Number(previous?.createdAt || previous?.CREATED_AT || 0);

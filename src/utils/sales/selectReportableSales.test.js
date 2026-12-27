@@ -36,3 +36,12 @@ test("event transfer, reject, refund, dan invoice duplikat tidak menambah omzet"
   expect(result).toHaveLength(1);
   expect(result[0].createdAt).toBe(2);
 });
+
+test("faktur staf hanya setelah persetujuan dan tidak digabung antar toko",()=>{
+  const row={NO_INVOICE:"INV-X",PAYMENT_METODE:"PENJUALAN",STATUS:"Approved",createdBy:"staff",
+    NAMA_TOKO:"CIBINONG",NAMA_BARANG:"Case",QTY:2,HARGA_UNIT:12000};
+  const rows=selectReportableSales([row,{...row,NAMA_TOKO:"PITARA"},
+    {...row,NO_INVOICE:"PENDING",STATUS:"Pending"},{...row,NO_INVOICE:"MOVE",saleId:"sale"}]);
+  expect(rows).toHaveLength(2);
+  expect(rows[0].payment.grandTotal).toBe(24000);
+});

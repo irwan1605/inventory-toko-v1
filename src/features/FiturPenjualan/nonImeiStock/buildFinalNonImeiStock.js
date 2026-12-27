@@ -80,7 +80,7 @@ export const buildFinalNonImeiStock = ({ transaksi = [], toko = "" }) => {
       // ======================================================
       const imei = normalize(item.imei || item.IMEI);
 
-      const isImei = imei && imei !== "NON-IMEI";
+      const isImei = item.imeiList?.length || (imei && !["NONIMEI","NON-IMEI","-"].includes(imei));
 
       if (isImei) {
         return;
@@ -128,6 +128,7 @@ export const buildFinalNonImeiStock = ({ transaksi = [], toko = "" }) => {
         [
           "PEMBELIAN",
           "TRANSFER_MASUK",
+          "TRANSFER_REJECT",
           "REFUND",
           "REJECT",
           "RETUR",

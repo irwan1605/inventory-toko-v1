@@ -1,6 +1,7 @@
+import * as cache from "../services/FirebaseCache";
 import StoreSales from "./Toko/CardPenjualanToko/CardPenjualanToko";
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import Dashboard from "./Dashboard";
 import DashboardToko from "./DashboardToko";
@@ -79,4 +80,32 @@ test("kartu penjualan dashboard Cibinong mengarah ke toko 2",()=>{
   const toko=screen.getByLabelText("Nama Toko");
   expect(toko).toHaveValue("store-2");
   expect(toko).toBeDisabled();
+});
+
+test("satu penjualan memperbarui dashboard pusat, stok cabang, dan laporan",async()=>{
+  const listeners = new Set();
+  const listen = jest.spyOn(cache,"listenAllTransaksiCached").mockImplementation(fn=>{
+    listeners.add(fn);
+    return ()=>listeners.delete(fn);
+  });
+  const date = new Date().toISOString().slice(0,10);
+  const base = {tokoId:"store-2",NAMA_TOKO:"CIBINONG",STATUS:"Approved",NAMA_BRAND:"QA",NAMA_BARANG:"Kabel Uji",TANGGAL_TRANSAKSI:date};
+  const purchase = {...base,id:"start",PAYMENT_METODE:"PEMBELIAN",QTY:5,TOTAL:100000,createdAt:1};
+  const item={namaBarang:"Kabel Uji",namaBrand:"QA",qty:2,hargaAktif:15000};
+  const sale={id:"sale",invoice:"INV-TEST-34",toko:"CIBINONG",tokoId:"store-2",tanggal:date,items:[item],payment:{grandTotal:30000},createdAt:Date.now()};
+  const movement={...base,id:"move",saleId:"sale",PAYMENT_METODE:"PENJUALAN",NO_INVOICE:sale.invoice,QTY:2,TOTAL:30000,createdAt:sale.createdAt};
+  try {
+    const central=render(<MemoryRouter><Dashboard/></MemoryRouter>);
+    const branch=render(<MemoryRouter><DashboardToko tokoId={2} user={{role:"superadmin"}}/></MemoryRouter>);
+    const report=render(<MemoryRouter><SalesReport/></MemoryRouter>);
+    act(()=>listeners.forEach(fn=>fn([purchase])));
+    expect(central.container).toHaveTextContent("Stok semua toko · 5 unit");
+    act(()=>listeners.forEach(fn=>fn([purchase,sale,movement])));
+    expect(central.container).toHaveTextContent("Stok semua toko · 3 unit");
+    expect(central.container.querySelector('a[href="/toko/2/penjualan"]')).toHaveTextContent("30.000");
+    expect(report.container).toHaveTextContent("INV-TEST-34");
+    const stockRow=[...branch.container.querySelectorAll("tr")].find(tr=>/KABEL UJI/i.test(tr.textContent));
+    expect(stockRow).toBeDefined();
+    expect([...stockRow.cells].some(cell=>cell.textContent.trim()==="3")).toBe(true);
+  } finally {listen.mockRestore();}
 });

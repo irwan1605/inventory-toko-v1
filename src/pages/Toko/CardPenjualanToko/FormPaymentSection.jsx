@@ -376,6 +376,7 @@ export default function FormPaymentSection({
           totalSplit,
 
           kurangBayar,
+          sisaBayar,
 
           rumusDpTalangan,
 
@@ -399,6 +400,7 @@ export default function FormPaymentSection({
       paymentSplit,
       totalSplit,
       kurangBayar,
+      sisaBayar,
       rumusDpTalangan,
       nominalKurangBayarKredit,
   ]);

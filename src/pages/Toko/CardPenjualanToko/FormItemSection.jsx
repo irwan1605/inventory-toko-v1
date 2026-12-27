@@ -11,8 +11,7 @@ import {
   listenTransferBarangMasuk,
   lockImeiRealtime,
 } from "../../../services/FirebaseService";
-import { ref, get } from "firebase/database";
-import { db } from "../../../firebase/FirebaseInit";
+import { listenAllTransaksiCached } from "../../../services/FirebaseCache";
 import { useCallback } from "react";
 import { useLocation } from "react-router-dom";
 import { buildFinalNonImeiStock } from "../../../features/FiturPenjualan/nonImeiStock/buildFinalNonImeiStock";
@@ -326,44 +325,7 @@ const finalAvailableStock = useMemo(() => {
     return () => clearTimeout(timer);
   }, [items, tokoLogin]);
 
-  /* ================= LOAD TRANSAKSI ================= */
-  useEffect(() => {
-    const load = async () => {
-      const snap = await get(ref(db, "toko"));
-      const rows = [];
-      snap.forEach((t) =>
-        t.child("transaksi").forEach((x) => rows.push(x.val()))
-      );
-      setAllTransaksi(rows);
-    };
-    load();
-  }, []);
-
-  /* ================= UNLOCK IMEI ================= */
-  useEffect(() => {
-    if (!tokoLogin) return;
-
-    const load = async () => {
-      const snap = await get(ref(db, "toko"));
-      const rows = [];
-
-      snap.forEach((tokoSnap) => {
-        const tokoData = tokoSnap.val();
-        const transaksi = tokoData.transaksi || {};
-
-        Object.values(transaksi).forEach((trx) => {
-          rows.push({
-            ...trx,
-            tokoId: tokoSnap.key,
-          });
-        });
-      });
-
-      setAllTransaksi(rows);
-    };
-
-    load();
-  }, [tokoLogin]);
+  useEffect(() => listenAllTransaksiCached(setAllTransaksi), []);
 
   useEffect(() => {
     if (!tahap1Valid) return;
