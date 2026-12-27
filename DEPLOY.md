@@ -14,7 +14,22 @@ vercel.cmd login
 vercel.cmd whoami
 ```
 
-## Setiap kali menerbitkan perubahan
+## Deploy otomatis dari GitHub
+
+Push ke cabang `main` pada [irwan1605/invrntory-toko-v1](https://github.com/irwan1605/invrntory-toko-v1) memicu build produksi di proyek Vercel `inventory-toko-v1`. Nama repositori GitHub memang berbeda dari nama proyek Vercel. Pastikan `REACT_APP_FIREBASE_CONFIG` terisi di lingkungan Production pada pengaturan Vercel.
+
+```powershell
+git status
+npm.cmd test -- --watchAll=false --runInBand
+git add -p
+git diff --cached --stat
+git commit -m "Perbarui aplikasi inventori"
+git push origin main
+```
+
+Tambahkan file baru dengan `git add nama-file` jika diperlukan. Jangan commit file lingkungan, kunci, atau data toko. Periksa [Deployments](https://vercel.com/irwans-projects-3b609aa7/inventory-toko-v1/deployments) sampai commit yang dikirim berstatus Ready, lalu periksa [aplikasi](https://inventory-toko-v1.vercel.app/). Build Git memakai `npm run vercel-build` dan menerbitkan `dist` bersama fungsi di `api`.
+
+## Deploy manual tanpa push
 
 ```powershell
 npm.cmd test -- --watchAll=false --runInBand
