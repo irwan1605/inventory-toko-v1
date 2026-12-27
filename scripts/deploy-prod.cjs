@@ -19,6 +19,7 @@ if (!bundle.includes('inventory-toko-7d94b-default-rtdb.asia-southeast1.firebase
 fs.mkdirSync(path.join(stage, 'api'));
 fs.mkdirSync(path.join(stage, '.vercel'));
 fs.copyFileSync('api/delete-staff.js', path.join(stage, 'api/delete-staff.js'));
+fs.copyFileSync('api/update-staff.js', path.join(stage, 'api/update-staff.js'));
 const { rewrites } = require('../vercel.json');
 fs.writeFileSync(path.join(stage, 'vercel.json'), JSON.stringify({ rewrites }));
 fs.copyFileSync('api/package.json', path.join(stage, 'package.json'));

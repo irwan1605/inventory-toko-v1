@@ -1,6 +1,8 @@
 import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import AccountAccess from "./AccountAccess";
+import { createStaff } from "../lib/createStaff";
+jest.mock("../lib/createStaff", () => ({ createStaff: jest.fn() }));
 import { runTransaction, onValue } from "firebase/database";
 jest.mock("../lib/firebaseClient", () => ({ db:{},auth:{currentUser:{getIdToken:async () => "mock-token"}} }));
 jest.mock("../services/FirebaseService", () => ({
@@ -10,6 +12,21 @@ jest.mock("firebase/database", () => ({
   ref: (_,path) => path, onValue: jest.fn(), runTransaction: jest.fn()
 }));
 beforeEach(() => jest.clearAllMocks());
+test("Tambah User mengirim nama, email, peran dan nomor toko tanpa mengubah sesi", async () => {
+  onValue.mockImplementation((path,fn) => { fn({val:()=>null});return jest.fn(); });
+  render(<AccountAccess user={{role:"superadmin"}} />);
+  fireEvent.click(screen.getByRole("button",{name:/Tambah User/}));
+  const fill = (label,value) => fireEvent.change(screen.getByLabelText(label),{target:{value}});
+  fill("Nama user","Toko Demo");
+  fill("Email","staff@example.test");
+  fill("Peran","admin");
+  fill("Nama toko","3");
+  fill("Kata sandi","example123");
+  fill("Konfirmasi kata sandi","example123");
+  fireEvent.click(screen.getByRole("button",{name:"Simpan"}));
+  await waitFor(()=>expect(screen.queryByText("Simpan")).toBeNull());
+  expect(createStaff).toHaveBeenCalledWith("staff@example.test","example123",{name:"Toko Demo",role:"admin",toko:3});
+});
 test.each(["admin","picadmin"])("%s tidak dapat membaca atau mengubah akun", role => {
   render(<AccountAccess user={{role}} />);
   expect(onValue).not.toHaveBeenCalled();
@@ -37,11 +54,13 @@ test("superadmin menyetujui, mengedit dan menghapus profil toko", async () => {
   await waitFor(() => expect(screen.getByText("Edit")).toBeEnabled());
   expect(row).toMatchObject({active:true,storeKey:"shop2"});
   click("Edit");
+  expect(screen.getByLabelText("Email")).toHaveValue(row.email);
+  fireEvent.change(screen.getByLabelText("Nama user"),{target:{value:"Staf Pusat"}});
   fireEvent.change(screen.getByLabelText("Nama toko"),{target:{value:"1"}});
   fireEvent.change(screen.getByLabelText("Peran"),{target:{value:"admin"}});
   click("Simpan");
   await waitFor(() => expect(screen.getByText("Hapus")).toBeEnabled());
-  expect(row).toMatchObject({role:"admin",toko:1,storeKey:"1",active:true});
+  expect(row).toMatchObject({name:"Staf Pusat",role:"admin",toko:1,storeKey:"1",active:true});
   const confirm = jest.spyOn(window,"confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   click("Hapus");
   expect(runTransaction).toHaveBeenCalledTimes(2);

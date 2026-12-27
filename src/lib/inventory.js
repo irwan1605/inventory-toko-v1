@@ -146,7 +146,7 @@ export function observeSession(setUser, status) {
           setUser({ ...pending, request: profile });
           return;
         }
-        const user = { uid: account.uid, username: account.email, name: account.email,
+        const user = { uid: account.uid, username: account.email, name: profile.name || account.email,
           role: profile.role, toko: profile.toko, storeKey: profile.storeKey };
         localStorage.setItem("user", JSON.stringify(user));
         setUser(user);

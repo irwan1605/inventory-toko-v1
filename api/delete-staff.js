@@ -21,7 +21,34 @@ async function accessToken() {
   return token;
 }
 
-module.exports = async function deleteStaff(req, res) {
+async function changeEmail(url, current, row, uid, body, access) {
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  if (row.deleted || !["admin","picadmin"].includes(row.role)) fail(403,"Target harus akun staf.");
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400,"Email tidak valid.");
+  if (row.email !== body.previousEmail || (row.pendingEmail && row.pendingEmail !== email))
+    fail(409,"Profil berubah. Buka kembali form Edit.");
+  const write = (data,etag) => fetch(url,{method:"PUT",headers:{"Content-Type":"application/json","if-match":etag},body:JSON.stringify(data)});
+  const lock = await write({...row,pendingEmail:email},current.headers.get("etag"));
+  if (!lock.ok) fail(409,"Profil berubah. Buka kembali form Edit.");
+  const result = await fetch("https://identitytoolkit.googleapis.com/v1/projects/" + project + "/accounts:update", {
+    method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},
+    body:JSON.stringify({localId:uid,email,emailVerified:false})
+  });
+  const latest = await fetch(url,{headers:{"X-Firebase-ETag":"true"}});
+  if (!latest.ok) fail(502,"Buka kembali Edit untuk menyelesaikan sinkronisasi.");
+  const profile = await latest.json();
+  if (profile?.pendingEmail !== email) fail(409,"Profil berubah. Periksa kembali email.");
+  delete profile.pendingEmail;
+  if (result.ok) profile.email = email;
+  const saved = await write(profile,latest.headers.get("etag"));
+  if (!saved.ok) fail(502,"Sinkronisasi belum selesai. Simpan ulang email yang sama.");
+  if (!result.ok) {
+    const message = (await result.json()).error?.message;
+    fail(400,message === "EMAIL_EXISTS" ? "Email sudah digunakan." : "Firebase menolak perubahan email.");
+  }
+}
+
+async function handle(req, res, operation) {
   const origin = req.headers.origin;
   res.setHeader("Cache-Control","no-store");
   if (origin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) &&
@@ -40,7 +67,7 @@ module.exports = async function deleteStaff(req, res) {
     const base = database + "/profiles";
     const url = base + "/" + uid + ".json?auth=" + encodeURIComponent(token);
     const permission = await fetch(base + ".json?shallow=true&auth=" + encodeURIComponent(token));
-    if (!permission.ok) fail(403,"Hanya Superadmin dapat menghapus akun.");
+    if (!permission.ok) fail(403,"Hanya Superadmin dapat mengelola akun.");
     await permission.body.cancel();
     const current = await fetch(url,{headers:{"X-Firebase-ETag":"true"}});
     if (!current.ok) fail(403,"Profil tidak dapat diperiksa.");
@@ -48,6 +75,11 @@ module.exports = async function deleteStaff(req, res) {
     if (!row || (!row.deleted && !["admin","picadmin"].includes(row.role)) || row.role === "superadmin")
       fail(409,"Target harus akun staf.");
     const access = await accessToken();
+    if (operation === "update") {
+      await changeEmail(url,current,row,uid,req.body,access);
+      return res.status(200).json({updated:true});
+    }
+    if (operation !== "delete" || row.pendingEmail) fail(409,"Selesaikan perubahan email lebih dahulu.");
     if (!row.deleted) {
       const lock = await fetch(url,{method:"PUT", headers:{"if-match":current.headers.get("etag"),
         "Content-Type":"application/json"},body:JSON.stringify({deleted:true})});
@@ -63,6 +95,8 @@ module.exports = async function deleteStaff(req, res) {
     if (!removed.ok) fail(502,"Akun sudah dihapus. Coba lagi untuk membersihkan profil.");
     return res.status(200).json({deleted:true});
   } catch (error) {
-    return res.status(error.status || 503).json({error:error.status ? error.message : "Server penghapusan belum tersedia. Coba lagi."});
+    return res.status(error.status || 503).json({error:error.status ? error.message : "Server akun belum tersedia. Coba lagi."});
   }
 };
+module.exports = (req,res) => handle(req,res,"delete");
+module.exports.updateStaff = (req,res) => handle(req,res,"update");

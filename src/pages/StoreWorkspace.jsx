@@ -46,7 +46,7 @@ export default function StoreWorkspace({user, logout}) {
   return <div className="min-h-screen bg-slate-50 text-slate-800">
     <header className="flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-indigo-600 to-blue-600 text-white px-6 py-4">
       <h1 className="text-xl font-bold">MILA PHONE</h1>
-      <span>{roleNames[user.role]} · {user.username}</span>
+      <span>{roleNames[user.role]} · {user.name || user.username}</span>
       <button className="flex gap-2 items-center" onClick={logout}><LogOut size={16}/>Keluar</button>
     </header>
     <main className="mx-auto max-w-6xl p-5 space-y-5">

@@ -11,7 +11,7 @@ async function request(path, method, data, token) {
 }
 const accounts = [];
 // Exercise the production handler against a disposable local namespace.
-async function deleteThroughApi(caller,uid) {
+async function deleteThroughApi(caller,uid,edit) {
   const source = require('node:fs').readFileSync('api/delete-staff.js','utf8');
   const sandbox = {
     module:{}, encodeURIComponent,
@@ -26,7 +26,8 @@ async function deleteThroughApi(caller,uid) {
   };
   require('node:vm').runInNewContext(source+'\naccessToken = async () => "owner";',sandbox);
   const res = {setHeader(){},status(code){this.code=code;return this},json(body){this.body=body},end(){}};
-  await sandbox.module.exports({method:'POST',headers:{authorization:'Bearer '+caller.idToken},body:{uid}},res);
+  const handler = edit ? sandbox.module.exports.updateStaff : sandbox.module.exports;
+  await handler({method:'POST',headers:{authorization:'Bearer '+caller.idToken},body:{uid,...edit}},res);
   return res;
 }
 async function call(action, payload) {
@@ -86,7 +87,7 @@ async function call(action, payload) {
     accounts.push(manager);
     for (const [account, role] of [[fourth,'picadmin'],[manager,'admin']]) {
       const path = 'profiles/'+account.localId;
-      const profile = {email:account.email,role,toko:2,active:false};
+      const profile = {email:account.email,name:'Test Staff',role,toko:2,active:false};
       assert.ok((await request(path,'PUT',profile,account.idToken)).ok, 'create '+role);
       const list = await (await request('profiles','GET',undefined,owner.idToken)).json();
       assert.deepEqual(list[account.localId],profile);
@@ -107,6 +108,19 @@ async function call(action, payload) {
     assert.ok(!(await request(path+'/STATUS','PUT','Approved',fourth.idToken)).ok);
     assert.ok((await request(path+'/STATUS','PUT','Approved',manager.idToken)).ok,'approval');
     console.log('PASS: store roles, approval and isolation');
+    const edit = {previousEmail: fourth.email, email:ns+'edited@example.test'};
+    assert.equal((await deleteThroughApi(manager,fourth.localId,edit)).code,403);
+    assert.equal((await deleteThroughApi(owner,owner.localId,edit)).code,409);
+    const change = await deleteThroughApi(owner,fourth.localId,edit);
+    assert.equal(change.code,200,change.body?.error);
+    const updated = await call('signInWithPassword',{email:edit.email,password:passwords.get(fourth.email),returnSecureToken:true});
+    assert.equal(updated.localId,fourth.localId);
+    fourth.idToken=updated.idToken;
+    fourth.email=edit.email;
+    const edited = await (await request('profiles/'+fourth.localId,'GET',undefined,owner.idToken)).json();
+    assert.equal(edited.email,edit.email);
+    assert.equal(edited.name,'Test Staff');
+    console.log('PASS: staff email updated, login with new email, UID and name preserved');
     for (const account of [fourth, manager]) {
       const staff = 'profiles/'+account.localId;
       const moved = {role:account === fourth ? 'admin' : 'picadmin',toko:1,storeKey:'shop1'};
