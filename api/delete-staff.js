@@ -60,7 +60,7 @@ async function handle(req, res, operation) {
   if (req.method !== "POST") return res.status(405).end();
   try {
     const token = /^Bearer ([\w.-]+)$/.exec(req.headers.authorization || "")?.[1];
-    if (!token) fail(401,"Masuk ulang sebelum menghapus akun.");
+    if (!token) fail(401,"Masuk ulang sebelum mengelola akun staf.");
     const uid = req.body?.uid;
     if (typeof uid !== "string" || !/^[a-zA-Z0-9_-]{8,128}$/.test(uid)) fail(400,"UID tidak valid.");
     // Firebase enforces the caller's ID token. Only slot holders can list profiles.
