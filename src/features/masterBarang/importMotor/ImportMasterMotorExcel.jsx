@@ -5,7 +5,7 @@ import { FaFileExcel } from "react-icons/fa";
 import { processImportMasterMotor } from "./processImportMasterMotor";
 
 export default function ImportMasterBarangExcel({
-  listBarang = [],
+  onImported,
 
   kategori = "",
 }) {
@@ -14,33 +14,20 @@ export default function ImportMasterBarangExcel({
   const handleImport = async (e) => {
     const file = e.target.files?.[0];
 
-    if (!file) return;
+    if (!file || loading) return;
 
     setLoading(true);
 
     try {
-      const result = await processImportMasterMotor({
-        file,
-
-        kategori,
-
-        existingBarang: listBarang,
-      });
-
-      if (result?.success) {
-        alert(result.message);
-      } else {
-        alert(result.message);
-      }
+      const result = await processImportMasterMotor({ file, kategori });
+      onImported?.();
+      alert(result.message);
     } catch (err) {
-      console.error(err);
-
-      alert("❌ Gagal import excel");
+      alert(err.message || "Gagal mengimpor Excel.");
+    } finally {
+      setLoading(false);
+      e.target.value = "";
     }
-
-    setLoading(false);
-
-    e.target.value = "";
   };
 
   return (
@@ -62,7 +49,7 @@ export default function ImportMasterBarangExcel({
 
       {loading ? "IMPORTING..." : `Import Excel ${kategori}`}
 
-      <input type="file" hidden accept=".xlsx,.xls" onChange={handleImport} />
+      <input type="file" hidden disabled={loading} accept=".xlsx,.xls" onChange={handleImport} />
     </label>
   );
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { onValue, ref, off } from "firebase/database";
+import { onValue, ref } from "firebase/database";
 import {
   addMasterBarang,
   updateMasterBarang,
@@ -41,7 +41,7 @@ export default function MasterBarangKategoriCard({ kategori }) {
   useEffect(() => {
     const barangRef = ref(db, "dataManagement/masterBarang");
 
-    onValue(barangRef, (snap) => {
+    return onValue(barangRef, (snap) => {
       const data = snap.val() || {};
       const filtered = Object.entries(data)
         .map(([id, v]) => ({ id, ...v }))
@@ -50,7 +50,7 @@ export default function MasterBarangKategoriCard({ kategori }) {
       setListBarang(filtered);
     });
 
-    return () => off(barangRef);
+
   }, [kategori]);
 
   const handleDeleteSelected = async () => {
@@ -257,7 +257,11 @@ export default function MasterBarangKategoriCard({ kategori }) {
           </p>
         </div>
 
-        <ImportMasterMotorExcel listBarang={listBarang} kategori={kategori} />
+        <ImportMasterMotorExcel kategori={kategori} onImported={() => {
+          setSearch("");
+          setCurrentPage(1);
+          setSelectedItems([]);
+        }} />
 
         <button
           onClick={handleExport}
