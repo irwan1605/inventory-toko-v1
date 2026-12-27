@@ -8,6 +8,7 @@ import {
   Routes,
   Navigate,
   useParams,
+  useLocation,
 } from "react-router-dom";
 
 /* Layout */
@@ -84,6 +85,11 @@ function getAllowedTokoIdFromUser(u) {
 /* ===========================
    Wrapper Dashboard Toko
 =========================== */
+function PageContent({children}) {
+  const {pathname} = useLocation();
+  return <main key={pathname} className="flex-1 overflow-y-auto p-3 sm:p-5 bg-slate-50">{children}</main>;
+}
+
 function StorePage({ user, children }) {
   const { id, tokoId } = useParams();
   const allowed = getAllowedTokoIdFromUser(user);
@@ -222,17 +228,17 @@ function InventoryApp() {
           </Routes>
         ) : (
           /* ======================== LOGGED IN MODE ===================== */
-          <div className="flex h-screen overflow-hidden">
+          <div className="flex flex-col lg:flex-row h-screen overflow-hidden">
             <Sidebar
               role={user.role}
               toko={user.toko}
               onLogout={handleLogout}
             />
 
-            <div className="flex-1 flex flex-col min-w-0">
+            <div className="flex-1 flex flex-col min-w-0 min-h-0">
               <Navbar user={user} onLogout={handleLogout} />
 
-              <main className="flex-1 overflow-y-auto p-4">
+              <PageContent>
                 <Routes>
                   <Route
                     path="/"
@@ -439,7 +445,7 @@ function InventoryApp() {
                     element={<Navigate to="/dashboard" replace />}
                   />
                 </Routes>
-              </main>
+              </PageContent>
             </div>
           </div>
         )}

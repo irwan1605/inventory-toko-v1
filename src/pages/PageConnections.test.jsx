@@ -57,3 +57,12 @@ test("invoice ditulis ke ID Firebase milik toko pilihan", async () => {
   await waitFor(() => expect(addPenjualan).toHaveBeenCalledWith("store-2", expect.objectContaining({ NAMA_TOKO: "CIBINONG" })));
   alert.mockRestore();
 });
+
+test("dashboard pusat menghubungkan semua toko dan pintasan laporan",()=>{
+  render(<MemoryRouter><Dashboard/></MemoryRouter>);
+  const links=screen.getAllByRole("link").map(a=>a.getAttribute("href"));
+  expect(links.filter(path=>path.startsWith("/toko/"))).toEqual(
+    Array.from({length:12},(_,i)=>"/toko/"+(i+1))
+  );
+  expect(links).toEqual(expect.arrayContaining(["/inventory-report","/sales-report","/master-pembelian","/laporan-summary-transfer","/laporan-summary-pembelian","/transfer-barang","/stok-opname"]));
+});

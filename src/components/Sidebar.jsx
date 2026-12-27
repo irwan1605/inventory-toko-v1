@@ -1,27 +1,69 @@
 import TOKO_LABELS, { ALL_TOKO_IDS } from "../data/TokoLabels";
-// =======================
-// SIDEBAR.JSX — FINAL FIXED (NO UI CHANGES)
-// =======================
 import React, { useRef, useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { LogOut } from "lucide-react";
+import { LogOut, LayoutDashboard, Store, ShoppingCart, Database, BarChart3, ArrowLeftRight, Printer, Wrench, Settings, Users, ChevronDown } from "lucide-react";
 import "./Sidebar.css";
 import { useGlobalSearch } from "../context/GlobalSearchContext";
 import { listenPendingTransferRequestsCached as listenPendingTransferRequests } from "../services/FirebaseCache";
 
-import {
-  FaHome,
-  FaMotorcycle,
-  FaStore,
-  FaUsers,
-  FaShoppingCart,
-  FaMoneyCheckAlt,
-  FaCogs,
-  FaFileInvoice,
-  FaFileAlt,
-} from "react-icons/fa";
-import { BsGraphUp, BsTagsFill, BsFileEarmarkText } from "react-icons/bs";
+import { FaStore, FaMoneyCheckAlt } from "react-icons/fa";
+import { BsGraphUp, BsTagsFill } from "react-icons/bs";
 import { AiOutlineDatabase } from "react-icons/ai";
+
+function Menu({stores,role,onChoose}) {
+  const {pathname} = useLocation();
+  const {searchQuery,setSearchQuery} = useGlobalSearch();
+  const [expanded,setExpanded] = useState({});
+  const q = searchQuery.trim().toLowerCase();
+  const groups = [
+    ["Dashboard Pusat",LayoutDashboard,"/dashboard"],
+    ["Dashboard Toko",Store,stores.map(id=>[TOKO_LABELS[id],"/toko/"+id])],
+    ["Pembelian",ShoppingCart,"/master-pembelian",role.startsWith("spv_toko")],
+    ["Master Data",Database,[
+      ["Master Barang","/master-barang"],["Master Payment","/master-payment"],
+      ["Master Karyawan","/master-karyawan"],["Master Management","/data-management"]
+    ],role.startsWith("spv_toko")],
+    ["Laporan",BarChart3,[
+      ["Laporan Penjualan","/sales-report"],["Laporan Retur","/laporan-retur"],
+      ["Laporan Persediaan","/inventory-report"],["Laporan Stok Opname","/stok-opname"],
+      ["Summary Transfer Barang","/laporan-summary-transfer"],["Summary Pembelian","/laporan-summary-pembelian"],
+      ["Laporan Keuangan","/finance-report"]
+    ]],
+    ["Transfer Gudang",ArrowLeftRight,"/transfer-barang"],
+    ["Cetak Dokumen",Printer,[["Cetak Faktur","/cetak-faktur"],["Cetak Invoice","/invoice"]]],
+    ["Modul Sparepart",Settings,"/modul-sparepart"],
+    ["Operasional",Wrench,[
+      ["Servis handphone","/service-handphone"],["Servis motor listrik","/service-motor-listrik"],
+      ["Keuangan bulanan","/finance-report-monthly"],["Struk penjualan","/struk-penjualan"],
+      ["Struk IMEI","/struk-penjualan-imei"]
+    ],role!=="superadmin"],
+    ["User Management",Users,"/user-management",role!=="superadmin"]
+  ];
+  const matches = label=>label.toLowerCase().includes(q);
+  const link = (label,path,Icon)=>(
+    <Link key={path} to={path} aria-current={pathname===path ? "page" : undefined}
+      className={q ? "highlight-search" : ""}
+      onClick={()=>{if(q) setSearchQuery("");onChoose();}}>
+      {Icon && <Icon size={18} aria-hidden="true"/>}{label}
+    </Link>
+  );
+  const items = groups.map(([label,Icon,target,hidden])=>{
+    if(hidden) return null;
+    if(typeof target==="string") return matches(label) ? link(label,target,Icon) : null;
+    const children=target.filter(([name])=>matches(label)||matches(name));
+    if(!children.length) return null;
+    const active=children.some(([,path])=>path===pathname);
+    const open=!!q || (expanded[label] ?? active);
+    return <div key={label}>
+      <button type="button" aria-expanded={open} className={active ? "current-group" : ""}
+        onClick={()=>{if(q) setSearchQuery("");setExpanded({...expanded,[label]:!open});}}>
+        <Icon size={18} aria-hidden="true"/>{label}<ChevronDown size={16} className="ml-auto" aria-hidden="true"/>
+      </button>
+      {open && <div className="menu-children">{children.map(([name,path])=>link(name,path))}</div>}
+    </div>;
+  }).filter(Boolean);
+  return <div className="inventory-menu">{items.length ? items : <p className="p-3">Menu tidak ditemukan.</p>}</div>;
+}
 
 const notifSound = new Audio("/notif.mp3");
 
@@ -82,8 +124,6 @@ const Sidebar = ({ role, toko, onLogout }) => {
   ).toLowerCase()}:${String(toko || "")}`;
   const activePopupSignature = useRef(null);
 
-  const { searchQuery } = useGlobalSearch();
-
   const isSPV = String(role || "").startsWith("spv_toko");
   const isSuper = role === "superadmin" || role === "admin" || isSPV;
 
@@ -92,20 +132,10 @@ const Sidebar = ({ role, toko, onLogout }) => {
 
   const [showSubMenuDashboardToko, setShowSubMenuDashboardToko] =
     useState(false);
-  const [showSubMenulaporan, setShowSubMenulaporan] = useState(false);
-  const [showSubMenuTransferBarang, setShowSubMenuTransferBarang] =
-    useState(false);
-  const [showSubMenuCetak, setShowSubMenuCetak] = useState(false);
-  const [showSubMenuMasterData, setShowSubMenuMasterData] = useState(false);
-
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const {searchQuery,setSearchQuery} = useGlobalSearch();
   const panelRef = useRef(null);
-  const scrollRefMobile = useRef(null);
-  const scrollRefDesktop = useRef(null);
-  const listRefMobile = useRef(null);
-  const listRefDesktop = useRef(null);
-
   useEffect(() => {
     const user = JSON.parse(localStorage.getItem("user") || "{}");
     const role = String(user?.role || "").toLowerCase();
@@ -195,94 +225,7 @@ const Sidebar = ({ role, toko, onLogout }) => {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Scroll Glow + Focus Highlight Setup
-  useEffect(() => {
-    const setupScrollGlow = (el, listEl) => {
-      if (!el || !listEl) return () => {};
-
-      let raf = null;
-
-      const applyGlow = () => {
-        const max = Math.max(1, el.scrollHeight - el.clientHeight);
-        const top = el.scrollTop;
-        const t = Math.min(1, Math.max(0, top / max));
-
-        const topOpacity = top > 0 ? 0.35 : 0.0;
-        const bottomOpacity = top < max ? 0.35 : 0.0;
-
-        const hueTop = 200 + 100 * t;
-        const hueBottom = 170 + 50 * t;
-
-        el.style.setProperty("--glowTopOpacity", String(topOpacity));
-        el.style.setProperty("--glowBottomOpacity", String(bottomOpacity));
-        el.style.setProperty("--glowHueTop", String(hueTop));
-        el.style.setProperty("--glowHueBottom", String(hueBottom));
-      };
-
-      const onScroll = () => {
-        if (raf) return;
-        raf = requestAnimationFrame(() => {
-          raf = null;
-          applyGlow();
-        });
-      };
-
-      const ro = new ResizeObserver(() => applyGlow());
-      el.addEventListener("scroll", onScroll, { passive: true });
-      ro.observe(el);
-      applyGlow();
-
-      const io = new IntersectionObserver(
-        (entries) => {
-          listEl
-            .querySelectorAll(".in-focus")
-            .forEach((n) => n.classList.remove("in-focus"));
-
-          const best = entries.reduce(
-            (acc, e) =>
-              e.intersectionRatio > (acc?.intersectionRatio ?? 0) ? e : acc,
-            null
-          );
-
-          if (best?.isIntersecting) {
-            const item = best.target.closest("a,button,li");
-            item?.classList?.add("in-focus");
-          }
-        },
-        {
-          root: el,
-          threshold: [0.25, 0.5, 0.75],
-          rootMargin: "-25% 0% -25% 0%",
-        }
-      );
-
-      listEl.querySelectorAll("a, button").forEach((n) => io.observe(n));
-
-      return () => {
-        el.removeEventListener("scroll", onScroll);
-        ro.disconnect();
-        io.disconnect();
-        if (raf) cancelAnimationFrame(raf);
-      };
-    };
-
-    const cleanups = [];
-
-    if (scrollRefDesktop.current && listRefDesktop.current) {
-      cleanups.push(
-        setupScrollGlow(scrollRefDesktop.current, listRefDesktop.current)
-      );
-    }
-
-    if (scrollRefMobile.current && listRefMobile.current) {
-      cleanups.push(
-        setupScrollGlow(scrollRefMobile.current, listRefMobile.current)
-      );
-    }
-
-    return () => cleanups.forEach((fn) => fn && fn());
-  }, []);
-
+  useEffect(() => { setMobileOpen(false); }, [activePath]);
   // ===========================
   // FIXED: Auto Focus (inside useEffect, NOT conditional outside)
   // ===========================
@@ -297,41 +240,6 @@ const Sidebar = ({ role, toko, onLogout }) => {
 
   const visibleTokoIds = isSuper ? ALL_TOKO_IDS : picTokoId ? [picTokoId] : [];
 
-  // Auto Expand by Search
-  useEffect(() => {
-    if (!searchQuery) return;
-
-    const q = searchQuery.toLowerCase();
-
-    if (/master|karyawan|payment/.test(q)) setShowSubMenuMasterData(true);
-    if (Object.values(TOKO_LABELS).some((t) => t.toLowerCase().includes(q))) {
-      setShowSubMenuDashboardToko(true);
-    }
-
-    if (
-      ["laporan", "inventory", "persediaan", "stok", "keuangan", "sales"].some(
-        (x) => q.includes(x)
-      )
-    ) {
-      setShowSubMenulaporan(true);
-    }
-
-    if (["transfer", "barang", "kirim"].some((x) => q.includes(x))) {
-      setShowSubMenuTransferBarang(true);
-    }
-
-    if (["invoice", "faktur", "print"].some((x) => q.includes(x))) {
-      setShowSubMenuCetak(true);
-    }
-  }, [searchQuery]);
-
-  const highlightIfMatch = (label) => {
-    if (!searchQuery) return "";
-    return label.toLowerCase().includes(searchQuery.toLowerCase())
-      ? "highlight-search"
-      : "";
-  };
-
   const handleLogout = () => {
     try {
       localStorage.removeItem("user");
@@ -343,338 +251,14 @@ const Sidebar = ({ role, toko, onLogout }) => {
   // ===========================
   // SIDEBAR BODY
   // ===========================
-  const SidebarBody = () => (
+  const sidebarBody = (
     <>
-      <img src="/logoMMT.png" alt="Logo" className="logo mb-1 " />
-
-      <div className="font-bold p-1 text-center">
-        <h2 className="text-gray-200 text-xs">PT. MILA MEDIA TELEKOMUNIKASI</h2>
-        {picTokoId !== null && TOKO_LABELS[picTokoId] && (
-          <div className="text-yellow-300 text-xs mt-1">
-            {TOKO_LABELS[picTokoId]}
-          </div>
-        )}
+      <div className="px-5 py-5 border-b border-white/10 mb-3">
+        <img src="/logoMMT.png" alt="Mila Phone" className="w-32 h-12 object-contain object-left" />
+        <p className="mt-2 text-xs text-blue-200">{TOKO_LABELS[picTokoId] || "PT. Mila Media Telekomunikasi"}</p>
       </div>
-
-      <nav className="mt-2 font-bold">
-        {isSuper ? (
-          <>
-            <Link
-              to="/dashboard"
-              className={`flex items-center p-3 hover:bg-blue-500 ${
-                activePath === "/dashboard" ? "bg-blue-600" : ""
-              } ${highlightIfMatch("dashboard pusat")}`}
-            >
-              <FaHome className="text-xl" />
-              <span className="ml-2">DASHBOARD PUSAT</span>
-            </Link>
-
-            <button
-              onClick={() => setShowSubMenuDashboardToko((s) => !s)}
-              className={`w-full flex items-center p-3 hover:bg-blue-500 text-left ${highlightIfMatch(
-                "dashboard toko"
-              )}`}
-            >
-              <FaStore className="text-xl" />
-              <span className="ml-2">DASHBOARD TOKO</span>
-            </button>
-
-            {showSubMenuDashboardToko && (
-              <ul className="pl-6">
-                {visibleTokoIds.map((id) => (
-                  <li key={id}>
-                    <Link
-                      to={`/toko/${id}`}
-                      className={`flex items-center p-2 hover:bg-blue-500 ${
-                        activePath === `/toko/${id}` ? "bg-blue-600" : ""
-                      } ${highlightIfMatch(TOKO_LABELS[id])}`}
-                    >
-                      <FaStore className="text-sm" />
-                      <span className="ml-2">{TOKO_LABELS[id]}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            {/* PEMBELIAN (EX MASTER PEMBELIAN) */}
-            {!isSPV && (
-              <Link
-                to="/master-pembelian"
-                className={`flex items-center p-3 hover:bg-blue-500 ${
-                  activePath === "/master-pembelian" ? "bg-blue-600" : ""
-                }${highlightIfMatch("pembelian")}`}
-              >
-                <FaShoppingCart className="text-xl" />
-                <span className="ml-2">PEMBELIAN</span>
-              </Link>
-            )}
-
-            {!isSPV && (
-              <>
-                <button
-                  onClick={() => setShowSubMenuMasterData((s) => !s)}
-                  className={`w-full flex items-center p-3 hover:bg-blue-500 text-left ${
-                    activePath.includes("/data-management") ||
-                    activePath.includes("/master-barang")
-                      ? "bg-blue-600"
-                      : ""
-                  }`}
-                >
-                  <AiOutlineDatabase className="text-xl" />
-                  <span className="ml-2">MASTER DATA</span>
-                </button>
-
-                {showSubMenuMasterData && (
-                  <ul className="pl-6">
-                    <li>
-                      <Link
-                        to="/master-barang"
-                        className={`flex items-center p-2 hover:bg-blue-500 ${
-                          activePath === "/master-barang" ? "bg-blue-600" : ""
-                        }`}
-                      >
-                        <AiOutlineDatabase className="text-sm" />
-                        <span className="ml-2">Master Barang</span>
-                      </Link>
-                    </li>
-
-                    <li>
-                      <Link
-                        to="/master-payment"
-                        onClick={() => setMobileOpen(false)}
-                        className={`flex items-center p-2 hover:bg-blue-500 ${
-                          activePath === "/master-penjualan"
-                            ? "bg-blue-600"
-                            : ""
-                        }`}
-                      >
-                        <AiOutlineDatabase className="text-sm" />
-                        <span className="ml-2">Master Payment</span>
-                      </Link>
-                    </li>
-
-                    <li>
-                      <Link
-                        to="/master-karyawan"
-                        onClick={() => setMobileOpen(false)}
-                        className={`flex items-center p-2 hover:bg-blue-500 ${
-                          activePath === "/master-karyawan" ? "bg-blue-600" : ""
-                        }`}
-                      >
-                        <AiOutlineDatabase className="text-sm" />
-                        <span className="ml-2">Master Karyawan</span>
-                      </Link>
-                    </li>
-
-                    <li>
-                      <Link
-                        to="/data-management"
-                        className={`flex items-center p-2 hover:bg-blue-500 ${
-                          activePath === "/data-management" ? "bg-blue-600" : ""
-                        }`}
-                      >
-                        <AiOutlineDatabase className="text-sm" />
-                        <span className="ml-2">Master Management</span>
-                      </Link>
-                    </li>
-                  </ul>
-                )}
-              </>
-            )}
-
-            <button
-              onClick={() => setShowSubMenulaporan((s) => !s)}
-              className={`w-full flex items-center p-3 hover:bg-blue-500 text-left ${highlightIfMatch(
-                "laporan"
-              )}`}
-            >
-              <BsFileEarmarkText className="text-xl" />
-              <span className="ml-2">LAPORAN</span>
-            </button>
-
-            {showSubMenulaporan && (
-              <ul className="pl-6">
-                <li>
-                  <Link
-                    to="/sales-report"
-                    className={`flex items-center p-2 hover:bg-blue-500 ${
-                      activePath === "/sales-report" ? "bg-blue-600" : ""
-                    }`}
-                  >
-                    <BsGraphUp className="text-lg" />
-                    <span className="ml-2">Laporan Penjualan</span>
-                  </Link>
-                </li>
-
-                <li>
-                  <Link
-                    to="/laporan-retur"
-                    className={`flex items-center p-2 hover:bg-blue-500 ${
-                      activePath === "/laporan-retur" ? "bg-blue-600" : ""
-                    }`}
-                  >
-                    <BsGraphUp className="text-lg" />
-                    <span className="ml-2"> 🔄 Laporan Retur</span>
-                  </Link>
-                </li>
-
-                <li>
-                  <Link
-                    to="/inventory-report"
-                    className={`flex items-center p-2 hover:bg-blue-500 ${
-                      activePath === "/inventory-report" ? "bg-blue-600" : ""
-                    }`}
-                  >
-                    <BsTagsFill className="text-lg" />
-                    <span className="ml-2">Laporan Persediaan</span>
-                  </Link>
-                </li>
-
-                <li>
-                  <Link
-                    to="/stok-opname"
-                    className={`flex items-center p-2 hover:bg-blue-500 ${
-                      activePath === "/stok-opname" ? "bg-blue-600" : ""
-                    }`}
-                  >
-                    <AiOutlineDatabase className="text-lg" />
-                    <span className="ml-2">Laporan Stok Opname</span>
-                  </Link>
-                </li>
-
-                <li>
-                  <Link
-                    to="/laporan-summary-transfer"
-                    className="flex items-center p-2 hover:bg-blue-500"
-                  >
-                    📦 <span className="ml-2">Summary Transfer Barang</span>
-                  </Link>
-                </li>
-
-                <li>
-                  <Link
-                    to="/laporan-summary-pembelian"
-                    className="flex items-center p-2 hover:bg-blue-500"
-                  >
-                    🧾 <span className="ml-2">Summary Pembelian</span>
-                  </Link>
-                </li>
-
-                <li>
-                  <Link
-                    to="/finance-report"
-                    className={`flex items-center p-2 hover:bg-blue-500 ${
-                      activePath === "/finance-report" ? "bg-blue-600" : ""
-                    }`}
-                  >
-                    <FaMoneyCheckAlt className="text-lg" />
-                    <span className="ml-2">Laporan Keuangan</span>
-                  </Link>
-                </li>
-              </ul>
-            )}
-
-            <button
-              onClick={() => setShowSubMenuTransferBarang((s) => !s)}
-              className={`w-full flex items-center p-3 hover:bg-blue-500 text-left ${highlightIfMatch(
-                "transfer barang"
-              )}`}
-            >
-              <FaShoppingCart className="text-xl" />
-              <span className="ml-2">TRANSFER GUDANG</span>
-            </button>
-
-            {showSubMenuTransferBarang && (
-              <ul className="pl-6">
-                <li>
-                  <Link
-                    to="/transfer-barang"
-                    className={`flex items-center p-2 hover:bg-blue-500 ${
-                      activePath === "/transfer-barang" ? "bg-blue-600" : ""
-                    }`}
-                  >
-                    <FaMotorcycle className="text-lg" />
-                    <span className="ml-2">Transfer Gudang</span>
-                  </Link>
-                </li>
-              </ul>
-            )}
-
-            <button
-              onClick={() => setShowSubMenuCetak((s) => !s)}
-              className={`w-full flex items-center p-3 hover:bg-blue-500 text-left ${highlightIfMatch(
-                "cetak"
-              )}`}
-            >
-              <FaFileInvoice className="text-xl" />
-              <span className="ml-2">CETAK DOKUMEN</span>
-            </button>
-
-            {showSubMenuCetak && (
-              <ul className="pl-6">
-                <li>
-                  <Link
-                    to="/cetak-faktur"
-                    className={`flex items-center p-2 hover:bg-blue-500 ${
-                      activePath === "/cetak-faktur" ? "bg-blue-600" : ""
-                    }`}
-                  >
-                    <FaFileAlt className="text-lg" />
-                    <span className="ml-2">Cetak Faktur</span>
-                  </Link>
-                </li>
-
-                <li>
-                  <Link
-                    to="/invoice"
-                    className={`flex items-center p-2 hover:bg-blue-500 ${
-                      activePath === "/invoice" ? "bg-blue-600" : ""
-                    }`}
-                  >
-                    <FaFileInvoice className="text-lg" />
-                    <span className="ml-2">Cetak Invoice</span>
-                  </Link>
-                </li>
-              </ul>
-            )}
-
-            <Link to="/modul-sparepart"
-              className={`flex items-center p-3 hover:bg-blue-500 ${
-                activePath === "/modul-sparepart" ? "bg-blue-600" : ""
-              }`}
-            >
-              <FaCogs className="text-xl" />
-              <span className="ml-2">MODUL SPAREPART</span>
-            </Link>
-            {role === "superadmin" && (
-              <details>
-                <summary className="cursor-pointer p-3 hover:bg-blue-500">OPERASIONAL</summary>
-                <div className="pl-6">
-                  {[
-                    ["/service-handphone", "Servis handphone"],
-                    ["/service-motor-listrik", "Servis motor listrik"],
-                    ["/finance-report-monthly", "Keuangan bulanan"],
-                    ["/struk-penjualan", "Struk penjualan"],
-                    ["/struk-penjualan-imei", "Struk IMEI"],
-                  ].map(([path,label]) => (
-                    <Link key={path} to={path} className={"block p-2 hover:bg-blue-500 " + highlightIfMatch(label)}>{label}</Link>
-                  ))}
-                </div>
-              </details>
-            )}
-            {!isSPV && (
-              <Link to="/user-management"
-                className={`flex items-center p-3 hover:bg-blue-500 ${
-                  activePath === "/user-management" ? "bg-blue-600" : ""
-                }`}
-              >
-                <FaUsers className="text-xl" />
-                <span className="ml-2">USER MANAGEMENT</span>
-              </Link>
-            )}
-          </>
-        ) : (
+      <nav aria-label="Menu utama">
+        {isSuper ? <Menu stores={visibleTokoIds} role={role} onChoose={()=>setMobileOpen(false)}/> : (
           <>
             <button
               onClick={() => setShowSubMenuDashboardToko((s) => !s)}
@@ -781,7 +365,7 @@ const Sidebar = ({ role, toko, onLogout }) => {
       </nav>
 
       <div className="p-4 mt-auto">
-        <button onClick={handleLogout} className="logout-btn">
+        <button onClick={handleLogout} className="menu-exit">
           <LogOut size={18} className="logout-icon" />
           <span>Keluar</span>
         </button>
@@ -791,23 +375,13 @@ const Sidebar = ({ role, toko, onLogout }) => {
 
   return (
     <>
-      {/* TOP BAR (Mobile) */}
-      <div className="lg:hidden sticky top-0 z-[60] bg-white/70 backdrop-blur supports-[backdrop-filter]:bg-white/60 border-b">
-        <div className="h-12 flex items-center justify-between px-3">
-          <button
-            aria-label="Buka menu"
-            className="hamburger-btn"
-            onClick={() => setMobileOpen(true)}
-          >
-            <span className="hamburger-bar" />
-            <span className="hamburger-bar" />
-            <span className="hamburger-bar" />
-          </button>
-          <div className="text-sm font-semibold text-slate-700">Menu</div>
-          <div className="w-8" />
-        </div>
+      <div className="lg:hidden flex items-center gap-3 bg-white px-4 py-2 border-b">
+        <button aria-label="Buka menu" className="hamburger-btn" onClick={()=>setMobileOpen(true)}>
+          <span className="hamburger-bar"/><span className="hamburger-bar"/><span className="hamburger-bar"/>
+        </button>
+        <span className="font-semibold">Mila Phone</span>
       </div>
-
+      {mobileOpen && <>
       {/* OVERLAY (Mobile) */}
       <div
         className={`sidebar-overlay lg:hidden ${mobileOpen ? "show" : ""}`}
@@ -822,7 +396,7 @@ const Sidebar = ({ role, toko, onLogout }) => {
         aria-modal="true"
         aria-label="Navigasi"
       >
-        <div className="bg-blue-700 w-64 h-full text-white flex flex-col">
+        <div className="bg-slate-900 w-full h-full text-white flex flex-col">
           <div className="flex items-center justify-between p-3 border-b border-white/10">
             <span className="font-semibold">Navigasi</span>
             <button
@@ -834,27 +408,18 @@ const Sidebar = ({ role, toko, onLogout }) => {
             </button>
           </div>
 
-          <div
-            ref={scrollRefMobile}
-            className="custom-scroll overflow-y-auto flex-1"
+          <input type="search" aria-label="Cari menu di panel" placeholder="Cari menu…" value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} className="m-3 rounded-lg p-2 text-slate-900"/>
+          <div className="overflow-y-auto flex-1"
           >
-            <div ref={listRefMobile} className="px-0">
-              <SidebarBody />
+            <div  className="px-0">
+              {sidebarBody}
             </div>
           </div>
         </div>
       </aside>
-
-      {/* SIDEBAR (Desktop) */}
-      <aside className="hidden lg:flex bg-blue-700 w-64 h-screen sticky top-0 text-white z-40">
-        <div
-          ref={scrollRefDesktop}
-          className="custom-scroll overflow-y-auto flex flex-col w-full"
-        >
-          <div ref={listRefDesktop}>
-            <SidebarBody />
-          </div>
-        </div>
+      </>}
+      <aside className="hidden lg:flex bg-slate-900 w-64 shrink-0 h-screen text-white z-40">
+        <div className="overflow-y-auto w-full">{sidebarBody}</div>
       </aside>
       {/* ================= POPUP NOTIFIKASI TRANSFER PIC ================= */}
       {showPopup && popupData && (

@@ -31,7 +31,7 @@ const Navbar = ({ user, onLogout }) => {
   const [editPassword, setEditPassword] = useState("");
   const [editPassword2, setEditPassword2] = useState("");
   const [showEditAccount, setShowEditAccount] = useState(false);
- 
+
 
   // ✅ SAFE USER DARI LOCALSTORAGE
   const activeUser = useMemo(() => {
@@ -45,40 +45,40 @@ const Navbar = ({ user, onLogout }) => {
   const TOKO_LOGIN = useMemo(() => {
     try {
       const u = activeUser || JSON.parse(localStorage.getItem("user"));
-  
+
       // ✅ PRIORITAS NAMA TOKO
       if (u?.tokoNama) {
         return String(u.tokoNama).trim().toUpperCase();
       }
-  
+
       // ✅ JIKA ANGKA → KONVERSI KE NAMA TOKO
       if (u?.toko) {
         return String(TOKO_MAP[String(u.toko)] || "")
           .trim()
           .toUpperCase();
       }
-  
+
       return "";
     } catch {
       return "";
     }
   }, [activeUser]);
-  
+
 
   useEffect(() => {
     if (!TOKO_LOGIN) return;
-  
+
     const normalize = (v) =>
       String(v || "").trim().toUpperCase();
-  
+
     return listenPendingTransferRequestsCached((rows) => {
-  
+
       const myTransfer = [];
-  
+
       (rows || []).forEach((t) => {
         const dari = normalize(t.dari || t.tokoPengirim);
         const ke = normalize(t.ke);
-  
+
         // ✅ HARD FILTER (ANTI SALAH TOKO)
         if (
           dari === normalize(TOKO_LOGIN) ||
@@ -87,15 +87,15 @@ const Navbar = ({ user, onLogout }) => {
           myTransfer.push(t);
         }
       });
-  
+
       // ✅ hanya update jika benar-benar milik toko ini
       setPendingTransfer(myTransfer);
     });
-  
-  }, [TOKO_LOGIN]);
-  
 
-  
+  }, [TOKO_LOGIN]);
+
+
+
 
   const visibleNotification = useMemo(
     () =>
@@ -110,8 +110,8 @@ const Navbar = ({ user, onLogout }) => {
     if (!id) return;
     setDismissedTransferIds((previous) => new Set(previous).add(id));
   };
-  
-  
+
+
 
   const handleUpdateAccount = async () => {
     const session = JSON.parse(localStorage.getItem("user"));
@@ -230,15 +230,13 @@ const Navbar = ({ user, onLogout }) => {
   }, []);
 
   return (
-    <nav className="bg-gradient-to-r from-indigo-600 to-blue-600 shadow-xl py-4 px-6 flex flex-wrap gap-3 justify-between items-center text-white">
-      <h1 className="text-xl md:text-2xl font-bold tracking-wide">
-        Monitoring & Report Management — MILA PHONE
-      </h1>
+    <nav className="inventory-toolbar flex flex-wrap gap-3 items-center">
+
       <input type="search" aria-label="Cari menu" placeholder="Cari menu…"
-        className="rounded-lg px-3 py-2 text-sm text-slate-900 w-44"
+        className="hidden lg:block rounded-lg px-3 py-2 text-sm text-slate-900 flex-1 min-w-0 border bg-slate-50"
         value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
 
-      <div
+      <button type="button" aria-label="Transfer tertunda"
         onClick={() =>
           navigate("/transfer-barang", {
             state: {
@@ -275,19 +273,19 @@ const Navbar = ({ user, onLogout }) => {
             {pendingTransfer.length}
           </span>
         )}
-      </div>
+      </button>
 
-      <div className="flex flex-wrap items-center gap-4" ref={dropdownRef}>
+      <div className="toolbar-tools flex flex-wrap items-center gap-2" ref={dropdownRef}>
         {/* ✅ ✅ ✅ USER ICON + NAMA USER */}
         {finalUser?.username && (
-          <div className="bg-white px-4 py-2 rounded-lg shadow font-bold text-black text-sm md:text-base flex items-center gap-2 shadow-md transition">
+          <div className="hidden md:flex font-medium text-slate-700 text-sm items-center gap-2 min-w-0">
             {/* ✅ ICON USER BERWARNA */}
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-pink-500 to-purple-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center">
               <UserCircle size={22} className="text-white" />
             </div>
 
             {/* ✅ NAMA USER */}
-            <span>{finalUser.name || finalUser.username}</span>
+            <span className="truncate max-w-[180px]">{finalUser.name || finalUser.username}</span>
           </div>
         )}
 
@@ -295,9 +293,9 @@ const Navbar = ({ user, onLogout }) => {
         <div className="relative">
           <button
             onClick={() => setShowWhatsAppDropdown(!showWhatsAppDropdown)}
-            className="wa-btn px-4 py-2 bg-green-500 text-black hover:bg-green-600 rounded-lg shadow-md transition"
+            className="toolbar-chat"
           >
-            Chat WhatsApp
+            WhatsApp
           </button>
 
           {showWhatsAppDropdown && (
@@ -322,19 +320,19 @@ const Navbar = ({ user, onLogout }) => {
             setEditPassword2("");
             setShowEditAccount(true);
           }}
-          className="ml-2 text-xs px-2 py-1 rounded bg-yellow-400 text-black hover:bg-yellow-500"
+          className="toolbar-account"
         >
-          ⚙️ Update Akun
+          Update Akun
         </button>
 
         {/* ✅ LOGOUT */}
         <button
           type="button"
           onClick={handleLogout}
-          className="logout-btn flex items-center gap-2 px-4 py-2 rounded-lg shadow-md transition"
+          className="toolbar-exit"
         >
           <LogOut size={18} />
-          <span>Logout</span>
+          <span>Keluar</span>
         </button>
       </div>
       {showEditAccount && (

@@ -1,19 +1,10 @@
 import TOKO_LABELS from "../data/TokoLabels";
 // src/pages/Dashboard.jsx — DASHBOARD PUSAT CILANGKAP PUSAT
 import React, { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import {
-  FaFileExcel,
-  FaFilter,
-  FaSearch,
-  FaStore,
-  FaExchangeAlt,
-  FaClipboardList,
-  FaMoneyBillWave,
-  FaBoxes,
-  FaClock,
-  FaHandHoldingUsd,
-} from "react-icons/fa";
+import { Link } from "react-router-dom";
+import { ArrowUpRight, ClipboardCheck, ArrowLeftRight, ShoppingCart, Receipt, Package, Wallet, CalendarDays, Banknote, Boxes } from "lucide-react";
+import "./DashboardLayout.css";
+
 
 import * as XLSX from "xlsx";
 
@@ -42,7 +33,6 @@ import {
 const TOKO_LIST = Object.values(TOKO_LABELS);
 
 export default function Dashboard() {
-  const navigate = useNavigate();
 
   /* ================= STATE ================= */
   const [dataTransaksi, setDataTransaksi] = useState([]);
@@ -502,243 +492,45 @@ export default function Dashboard() {
     XLSX.writeFile(wb, "Dashboard_Pusat.xlsx");
   };
 
-  const handleOpenStockOpname = () => {
-    navigate("/stok-opname");
-  };
-
-  // =======================================================
-  // UI DASHBOARD PUSAT (TANPA TABLE)
-  // =======================================================
+  const purchases = dataTransaksi.filter(x=>x.PAYMENT_METODE==="PEMBELIAN" && x.STATUS==="Approved");
+  const transfers = new Set(dataTransaksi.filter(x=>["TRANSFER_MASUK","TRANSFER_KELUAR"].includes(
+    String(x.PAYMENT_METODE || "").toUpperCase())).map(x=>x.NO_SURAT_JALAN).filter(Boolean));
+  const number = value => value.toLocaleString("id-ID");
+  const money = value => "Rp " + number(value);
+  const metrics = [
+    ["Penjualan hari ini",money(dashboardSummary.totalNominalHariIni),Banknote,"/sales-report"],
+    ["Transaksi hari ini",number(dashboardSummary.totalTransaksiHariIni),Receipt,"/sales-report"],
+    ["Penjualan bulan ini",money(dashboardSummary.totalNominalBulanIni),CalendarDays,"/sales-report"],
+    ["Terjual bulan ini",number(dashboardSummary.totalBarangTerjualBulanIni)+" unit",Package,"/sales-report"],
+    ["Nilai pembelian",money(purchases.reduce((sum,x)=>sum+Number(x.TOTAL||0),0)),ShoppingCart,"/master-pembelian"],
+    ["Stok masuk",number(purchases.reduce((sum,x)=>sum+(x.IMEI ? 1 : Number(x.QTY||0)),0))+" unit",Boxes,"/laporan-summary-pembelian"],
+    ["Transfer gudang",number(transfers.size)+" surat jalan",ArrowLeftRight,"/laporan-summary-transfer"],
+    ["Piutang aktif",number(dashboardSummary.totalPiutangAktif)+" transaksi",Wallet,"/sales-report"]
+  ];
   return (
-    <div className="p-4 sm:p-6 bg-gray-100 rounded-xl shadow-md min-h-screen">
-      <h2 className="text-2xl sm:text-3xl font-bold mb-4 text-slate-800">
-        Dashboard Pusat - CILANGKAP PUSAT
-      </h2>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-        <div
-          onClick={handleOpenStockOpname}
-          className="cursor-pointer bg-gradient-to-br from-emerald-500 to-emerald-700 text-white p-5 rounded-2xl shadow hover:scale-[1.02] transition transform"
-        >
-          <FaClipboardList size={28} />
-          <h3 className="mt-3 font-bold text-lg">Stock Opname Pusat</h3>
-          <p className="text-xs opacity-90 mt-1">
-            Audit dan Penyesuaian stok barang secara realtime Dari Gudang Pusat.
-          </p>
-          <p className="text-xl font-bold">
-            {totalStockSemuaToko.toLocaleString("id-ID")} Unit
-          </p>
+    <div className="inventory-home">
+      <header className="home-heading">
+        <div>
+          <h1>Dashboard Pusat</h1>
+          <p>Semua toko · {new Date().toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}</p>
         </div>
-
-        <div
-          onClick={() => navigate("/transfer-barang")}
-          className="cursor-pointer bg-gradient-to-br from-orange-500 to-orange-700 text-white p-5 rounded-2xl shadow hover:scale-[1.02] transition transform"
-        >
-          <FaExchangeAlt size={28} />
-          <h3 className="mt-3 font-bold text-lg">Transfer Gudang</h3>
-          <p className="text-xs opacity-90 mt-1">
-            Mengirim barang ke semua toko cabang secara realtime & online.
-          </p>
+        <div className="home-actions">
+          <Link to="/stok-opname"><ClipboardCheck size={18}/>Stok Opname</Link>
+          <Link to="/transfer-barang"><ArrowLeftRight size={18}/>Transfer Gudang</Link>
         </div>
+      </header>
+      <div className="home-summary">
+        <h2>Ringkasan transaksi</h2>
+        <Link to="/inventory-report">Stok semua toko · {number(totalStockSemuaToko)} unit <ArrowUpRight size={16}/></Link>
       </div>
-
-      <h2 className="text-2xl sm:text-3xl font-bold mb-4 text-slate-800">
-        Informasi Semua Transaksi
-      </h2>
-
-      {/* ================= CARD SUMMARY DASHBOARD ================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        {/* 1. INFORMASI KEUANGAN */}
-        <div
-          onClick={() => navigate("/master-pembelian")}
-          className="cursor-pointer bg-white rounded-xl shadow p-4 hover:bg-green-50"
-        >
-          <div className="flex items-center gap-2">
-            <FaMoneyBillWave className="text-green-600" />
-            <span className="text-xs text-gray-500">
-              Informasi Omset Keuangan
-            </span>
-          </div>
-
-          <div className="text-xl font-bold text-green-600">
-            Rp{" "}
-            {dataTransaksi
-              .filter(
-                (x) =>
-                  x.PAYMENT_METODE === "PEMBELIAN" && x.STATUS === "Approved"
-              )
-              .reduce((s, x) => s + Number(x.TOTAL || 0), 0)
-              .toLocaleString("id-ID")}
-          </div>
-
-          <p className="text-[11px] text-gray-500">
-            Total nominal pembelian stok
-          </p>
-        </div>
-
-        {/* 2. INFORMASI PENJUALAN */}
-        <div
-          className="bg-white rounded-xl shadow p-4"
-        >
-          <div className="flex items-center gap-2">
-            <FaStore className="text-blue-600" />
-            <span className="text-xs text-gray-500">Informasi Penjualan</span>
-          </div>
-
-          <div className="text-xl font-bold text-blue-600">
-            {dashboardSummary.totalTransaksiHariIni.toLocaleString("id-ID")} Transaksi
-          </div>
-
-          <p className="text-[11px] text-gray-500">Total Transaksi Hari Ini</p>
-        </div>
-
-        {/* 3. TOTAL NOMINAL PENJUALAN PERBULAN */}
-        <div
-          className="bg-white rounded-xl shadow p-4 transition"
-        >
-          <div className="flex items-center gap-2">
-            <FaMoneyBillWave className="text-green-600" />
-            <span className="text-xs text-gray-500">
-              Total Nominal Penjualan perBulan
-            </span>
-          </div>
-
-          <div className="mt-2 text-lg font-bold text-green-700">
-            {dashboardSummary.totalNominalBulanIni.toLocaleString("id-ID", {
-              style: "currency",
-              currency: "IDR",
-              maximumFractionDigits: 0,
-            })}
-          </div>
-          <p className="text-[11px] text-gray-500 mt-1">
-            Bulan{" "}
-            {new Date().toLocaleDateString("id-ID", {
-              month: "long",
-              year: "numeric",
-            })}
-          </p>
-        </div>
-
-        {/* 4. PENJUALAN HARI INI */}
-        <div
-          className="bg-white rounded-xl shadow p-4"
-        >
-          <div className="flex items-center gap-2">
-            <FaMoneyBillWave className="text-indigo-600" />
-            <span className="text-xs text-gray-500">Penjualan Hari Ini</span>
-          </div>
-
-          <div className="text-xl font-bold text-indigo-600">
-            Rp {dashboardSummary.totalNominalHariIni.toLocaleString("id-ID")}
-          </div>
-
-          <p className="text-[11px] text-gray-500">
-            Total nominal transaksi berhasil hari ini
-          </p>
-        </div>
-
-        {/* 5. STOK MASTER BARANG */}
-        <div
-          onClick={() => navigate("/master-pembelian")}
-          className="cursor-pointer bg-white rounded-xl shadow p-4 hover:bg-purple-50"
-        >
-          <div className="flex items-center gap-2">
-            <FaBoxes className="text-purple-600" />
-            <span className="text-xs text-gray-500">
-              TRANSAKSI MASTER PEMBELIAN
-            </span>
-          </div>
-
-          <div className="text-xl font-bold text-purple-600">
-            {dataTransaksi
-              .filter(
-                (x) =>
-                  x.PAYMENT_METODE === "PEMBELIAN" && x.STATUS === "Approved"
-              )
-              .reduce((s, x) => s + (x.IMEI ? 1 : Number(x.QTY || 0)), 0)}{" "}
-            Unit
-          </div>
-
-          <p className="text-[11px] text-gray-500">Total Unit Stok Masuk</p>
-        </div>
-
-        {/* 6. TOTAL TRANSAKSI TRANSFER GUDANG */}
-        <div
-          onClick={() => navigate("/transfer-barang")}
-          className="cursor-pointer bg-white rounded-xl shadow p-4 hover:bg-orange-50"
-        >
-          <div className="flex items-center gap-2">
-            <FaExchangeAlt className="text-orange-600" />
-            <span className="text-xs text-gray-500">
-              Total Transaksi Transfer Gudang
-            </span>
-          </div>
-
-          <div className="text-xl font-bold text-orange-600">
-            {
-              [
-                ...new Set(
-                  dataTransaksi
-                    .filter((x) =>
-                      ["TRANSFER_MASUK", "TRANSFER_KELUAR"].includes(
-                        String(x.PAYMENT_METODE || "").toUpperCase()
-                      )
-                    )
-                    .map((x) => x.NO_SURAT_JALAN) // 🔥 HITUNG PER SURAT JALAN
-                    .filter(Boolean)
-                ),
-              ].length
-            }{" "}
-            Surat Jalan
-          </div>
-
-          <p className="text-[11px] text-gray-500">
-            Total Barang hasil Transfer Gudang
-          </p>
-        </div>
-
-        {/* 7. INFORMASI PIUTANG */}
-        <div
-          className="bg-white rounded-xl shadow p-4"
-        >
-          <div className="flex items-center gap-2">
-            <FaHandHoldingUsd className="text-red-600" />
-            <span className="text-xs text-gray-500">Informasi Piutang</span>
-          </div>
-          <p className="text-[11px] text-gray-500">
-            Total transaksi kredit yang masih tercatat
-          </p>
-
-          <div className="text-xl font-bold text-red-600">
-            {dashboardSummary.totalPiutangAktif}
-            Transaksi
-          </div>
-
-          <p className="text-[11px] text-gray-500">Transaksi status PIUTANG</p>
-        </div>
-
-        {/* 8. TOTAL PENJUALAN */}
-        <div
-          className="bg-white rounded-xl shadow p-4"
-        >
-          <div className="flex items-center gap-2">
-            <FaStore className="text-sky-600" />
-            <span className="text-xs text-gray-500">
-              TOTAL PENJUALAN BARANG
-            </span>
-          </div>
-
-          <div className="text-xl font-bold text-sky-600">
-            {dashboardSummary.totalBarangTerjualBulanIni.toLocaleString("id-ID")} Unit
-          </div>
-
-          <p className="text-[11px] text-gray-500">
-            Total unit barang terjual bulan ini
-          </p>
-        </div>
+      <div className="home-metrics">
+        {metrics.map(([label,value,Icon,to])=>(
+          <Link key={label} to={to}>
+            <span><Icon size={18}/>{label}<ArrowUpRight size={15}/></span>
+            <strong>{value}</strong>
+          </Link>
+        ))}
       </div>
-
-      {/* ======================================================= */}
       {/* MODERN DASHBOARD CHART */}
       {/* ======================================================= */}
 
@@ -755,7 +547,7 @@ export default function Dashboard() {
     bg-white
     border
     border-slate-200
-    rounded-3xl
+    rounded-2xl
     shadow-sm
     p-5
     w-full
@@ -764,11 +556,11 @@ export default function Dashboard() {
             <div className="flex items-center justify-between mb-3">
               <div>
                 <h3 className="text-xl font-bold text-slate-800">
-                  Penjualan Per Toko
+                  Penjualan per toko
                 </h3>
 
                 <p className="text-sm text-slate-500">
-                  Monitoring realtime seluruh toko
+                  Ringkasan hari ini dan bulan berjalan
                 </p>
               </div>
 
@@ -786,7 +578,7 @@ export default function Dashboard() {
               </div>
             </div>
 
-            <div className="max-h-[700px] overflow-auto">
+            <div className="mt-4">
               <CardPenjualanToko dataToko={dashboardSummary.dataToko} />
             </div>
           </div>
@@ -801,7 +593,7 @@ export default function Dashboard() {
     bg-white
     border
     border-slate-200
-    rounded-3xl
+    rounded-2xl
     shadow-sm
     p-5
   "
@@ -858,7 +650,7 @@ export default function Dashboard() {
     bg-white
     border
     border-slate-200
-    rounded-3xl
+    rounded-2xl
     shadow-sm
     p-5
   "

@@ -20,7 +20,7 @@
 
 .sidebar-panel {
   position: fixed;
-  inset: 0 30% 0 0; /* sisi kanan transparan, panel masuk kiri */
+  inset: 0 auto 0 0; width:min(88vw, 310px); /* sisi kanan transparan, panel masuk kiri */
   transform: translateX(-100%);
   transition: transform 220ms ease;
   z-index: 60;
@@ -74,131 +74,38 @@
 }
 
 /* Link menu default */
-nav a,
-nav button {
+aside nav a,
+aside nav button {
   color: #e7eefc;
   transition: background 140ms ease, color 140ms ease, transform 140ms ease;
   border-radius: 8px;
 }
-nav a:hover,
-nav button:hover {
+aside nav a:hover,
+aside nav button:hover {
   color: #ffffff;
 }
-nav .active {
+aside nav .active {
   background: rgba(255, 255, 255, 0.12);
 }
 
-/* Tombol keluar */
-.logout-btn {
-  width: 100%;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  background: linear-gradient(90deg, rgba(255,255,255,0.1), rgba(255,255,255,0.06));
-  color: #fff;
-  border: 1px solid rgba(255,255,255,0.22);
-  padding: 10px 12px;
-  border-radius: 12px;
-  transition: transform 160ms ease, background 160ms ease, box-shadow 160ms ease;
+.inventory-menu { padding:0 12px; font-size:14px; font-weight:500; }
+.inventory-menu a,.inventory-menu button,.menu-exit { display:flex; align-items:center; width:100%; gap:12px; padding:11px 12px; border-radius:9px; margin:3px 0; color:#d2def4; }
+.inventory-menu svg { flex:none; }
+.inventory-menu button[aria-expanded=true] svg:last-child { transform:rotate(180deg); }
+.inventory-menu .menu-children { margin:3px 0 8px 21px; border-left:1px solid #334467; padding-left:9px; }
+.inventory-menu .menu-children a { padding:8px 10px; font-size:13px; }
+.inventory-menu a:hover,.inventory-menu button:hover,.inventory-menu .current-group,.menu-exit:hover { background:#233454; color:white; }
+.inventory-menu a[aria-current=page] { background:#4057ce; color:white; font-weight:600; }
+.inventory-menu .highlight-search { box-shadow:inset 3px 0 #7dd3fc; }
+.menu-exit { border-top:1px solid #334467; font-size:14px; }
+.inventory-toolbar { padding:12px 20px; background:white; border-bottom:1px solid #dfe6f0; color:#334155; }
+.inventory-toolbar .toolbar-tools { margin-left:auto; }
+.inventory-toolbar .toolbar-chat,.inventory-toolbar .toolbar-account,.inventory-toolbar .toolbar-exit { display:inline-flex; align-items:center; gap:5px; padding:8px 10px; border-radius:8px; font-size:13px; font-weight:600; color:#334155; background:#f1f5fa; }
+.inventory-toolbar .toolbar-chat { color:#07684b; background:#e1f8ee; }
+.inventory-toolbar .toolbar-exit { color:#ae3447; background:#fff0f2; }
+.inventory-toolbar .toolbar-tools button:hover { filter:brightness(.94); }
+@media(max-width:600px){
+  .inventory-toolbar { padding:8px; gap:5px; }
+  .inventory-toolbar .toolbar-tools { gap:4px; }
+  .inventory-toolbar .toolbar-tools>button,.inventory-toolbar .toolbar-chat { padding:8px 6px; font-size:12px; }
 }
-.logout-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 10px 26px rgba(0,0,0,0.2);
-  background: linear-gradient(90deg, rgba(255,255,255,0.2), rgba(255,255,255,0.12));
-}
-.logout-icon {
-  opacity: 0.9;
-}
-
-/* ==========================
-   Custom Scroll + Edge Glow
-   ========================== */
-
-/* Custom scrollbar (webkit) */
-.custom-scroll::-webkit-scrollbar {
-  width: 10px;
-}
-.custom-scroll::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #60a5fa, #a78bfa);
-  border-radius: 9999px;
-  border: 2px solid rgba(15, 23, 42, 0.15);
-}
-.custom-scroll::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 9999px;
-}
-
-/* Baseline: edge glow container */
-.custom-scroll {
-  position: relative;
-  /* CSS variables default */
-  --glowTopOpacity: 0.0;
-  --glowBottomOpacity: 0.0;
-  --glowHueTop: 220;     /* biru */
-  --glowHueBottom: 280;  /* ungu */
-  --glowSat: 95%;
-  --glowLight: 60%;
-}
-
-/* Glow atas */
-.custom-scroll::before,
-.custom-scroll::after {
-  content: "";
-  position: sticky;
-  left: 0;
-  right: 0;
-  height: 18px;
-  display: block;
-  pointer-events: none;
-  z-index: 2;
-}
-.custom-scroll::before {
-  top: 0;
-  background: linear-gradient(
-    180deg,
-    hsla(var(--glowHueTop), var(--glowSat), var(--glowLight), var(--glowTopOpacity)),
-    hsla(calc(var(--glowHueTop) + 30), var(--glowSat), calc(var(--glowLight) - 10%), calc(var(--glowTopOpacity) * 0.75)),
-    transparent 70%
-  );
-  transition: background 160ms ease, opacity 160ms ease;
-}
-/* Glow bawah */
-.custom-scroll::after {
-  bottom: 0;
-  background: linear-gradient(
-    0deg,
-    hsla(var(--glowHueBottom), var(--glowSat), var(--glowLight), var(--glowBottomOpacity)),
-    hsla(calc(var(--glowHueBottom) - 30), var(--glowSat), calc(var(--glowLight) - 10%), calc(var(--glowBottomOpacity) * 0.75)),
-    transparent 70%
-  );
-  transition: background 160ms ease, opacity 160ms ease;
-}
-
-/* Fokus item (ditambah via IO) */
-.custom-scroll .in-focus {
-  position: relative;
-  background: linear-gradient(90deg, rgba(255,255,255,0.06), transparent 60%);
-}
-.custom-scroll .in-focus::after {
-  content: "";
-  position: absolute;
-  inset: 0 0 0 -4px;
-  pointer-events: none;
-  border-left: 3px solid hsl(var(--glowHueTop), var(--glowSat), var(--glowLight));
-  filter: drop-shadow(0 0 8px hsla(var(--glowHueTop), var(--glowSat), var(--glowLight), 0.55));
-}
-
-/* Nested list spacing */
-nav ul > li > a,
-nav ul > li > button {
-  border-radius: 8px;
-}
-
-/* Responsiveness tweaks */
-@media (min-width: 1024px) {
-  /* Desktop sidebar shadow */
-  .lg\\:flex.bg-blue-700 {
-    box-shadow: 6px 0 18px rgba(2, 6, 23, 0.3);
-  }
-}
-.highlight-search { background: #fef08a !important; color: #172554 !important; }

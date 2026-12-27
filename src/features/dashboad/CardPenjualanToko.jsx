@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+import { storeId } from "../../data/TokoLabels";
 import React, { memo } from "react";
 
 const rupiah = (value) =>
@@ -7,66 +9,18 @@ const rupiah = (value) =>
     maximumFractionDigits: 0,
   });
 
-function CardPenjualanToko({ dataToko = [] }) {
-
-  return (
-    <div className="mt-1">
-      <div className="flex items-center justify-between mb-1">
-        <div className="text-sm text-gray-500">
-          Total Toko : {dataToko.length}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        {dataToko.map((item, index) => (
-          <div
-            key={item.toko}
-            className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4"
-          >
-            <div className="flex items-center justify-between mb-2">
-              <div>
-                <h3 className="font-bold text-slate-800 text-sm">
-                  {item.toko}
-                </h3>
-                <p className="text-xs text-gray-500">Dashboard Penjualan</p>
-              </div>
-
-              <div className="w-9 h-9 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 text-sm font-bold">
-                {index + 1}
-              </div>
-            </div>
-
-            <div className="bg-green-50 border border-green-100 rounded-xl p-3 mb-3">
-              <div className="text-xs font-semibold text-green-700">
-                PENJUALAN HARI INI
-              </div>
-              <div className="text-lg font-bold text-green-600 mt-1">
-                {rupiah(item.omzetHariIni)}
-              </div>
-              <div className="text-[11px] text-green-700 mt-1">
-                {item.transaksiHariIni.toLocaleString("id-ID")} transaksi
-              </div>
-            </div>
-
-            <div className="bg-blue-50 border border-blue-100 rounded-xl p-3">
-              <div className="text-xs font-semibold text-blue-700">
-                PENJUALAN BULAN INI
-              </div>
-              <div className="text-lg font-bold text-blue-600 mt-1">
-                {rupiah(item.omzetBulanIni)}
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {dataToko.length === 0 && (
-        <div className="bg-white border border-dashed border-gray-300 rounded-2xl p-10 text-center text-gray-500 mt-4">
-          Belum ada data penjualan toko
-        </div>
-      )}
-    </div>
-  );
+function CardPenjualanToko({dataToko=[]}) {
+  return <div className="store-summary">
+    <table aria-label="Penjualan per toko">
+      <thead><tr><th>Toko</th><th>Hari ini</th><th>Bulan ini</th></tr></thead>
+      <tbody>{dataToko.map(item=>(
+        <tr key={item.toko}>
+          <th scope="row"><Link to={"/toko/"+storeId(item.toko)}>{item.toko}</Link></th>
+          <td>{rupiah(item.omzetHariIni)}<small>{item.transaksiHariIni} transaksi</small></td>
+          <td>{rupiah(item.omzetBulanIni)}<small>{item.transaksiBulanIni} transaksi</small></td>
+        </tr>
+      ))}</tbody>
+    </table>
+  </div>;
 }
-
 export default memo(CardPenjualanToko);
