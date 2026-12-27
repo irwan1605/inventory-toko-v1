@@ -1,3 +1,4 @@
+import StoreSales from "./pages/Toko/CardPenjualanToko/CardPenjualanToko";
 import Register from "./pages/Register";
 import TOKO_LABELS, { storeId } from "./data/TokoLabels";
 // src/App.jsx
@@ -291,6 +292,8 @@ function InventoryApp() {
                   />
 
                   {/* Modul per toko */}
+                  <Route path="/penjualan" element={<StorePage user={user}><StoreSales /></StorePage>} />
+                  <Route path="/toko/:tokoId/penjualan" element={<StorePage user={user}><StoreSales /></StorePage>} />
                   <Route path="/laporan-retur" element={<RefundReport />} />
                   <Route
                     path="/print/cetak-invoice-penjualan"

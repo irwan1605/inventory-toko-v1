@@ -556,11 +556,11 @@ export default function Dashboard() {
             <div className="flex items-center justify-between mb-3">
               <div>
                 <h3 className="text-xl font-bold text-slate-800">
-                  Penjualan per toko
+                  Penjualan Per Toko
                 </h3>
 
                 <p className="text-sm text-slate-500">
-                  Ringkasan hari ini dan bulan berjalan
+                  Monitoring realtime seluruh toko
                 </p>
               </div>
 
@@ -578,7 +578,7 @@ export default function Dashboard() {
               </div>
             </div>
 
-            <div className="mt-4">
+            <div className="max-h-[700px] overflow-auto p-1">
               <CardPenjualanToko dataToko={dashboardSummary.dataToko} />
             </div>
           </div>

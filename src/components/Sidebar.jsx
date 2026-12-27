@@ -33,6 +33,7 @@ function Menu({stores,role,onChoose}) {
     ["Cetak Dokumen",Printer,[["Cetak Faktur","/cetak-faktur"],["Cetak Invoice","/invoice"]]],
     ["Modul Sparepart",Settings,"/modul-sparepart"],
     ["Operasional",Wrench,[
+      ["Penjualan Toko","/penjualan"],
       ["Servis handphone","/service-handphone"],["Servis motor listrik","/service-motor-listrik"],
       ["Keuangan bulanan","/finance-report-monthly"],["Struk penjualan","/struk-penjualan"],
       ["Struk IMEI","/struk-penjualan-imei"]
@@ -52,7 +53,7 @@ function Menu({stores,role,onChoose}) {
     if(typeof target==="string") return matches(label) ? link(label,target,Icon) : null;
     const children=target.filter(([name])=>matches(label)||matches(name));
     if(!children.length) return null;
-    const active=children.some(([,path])=>path===pathname);
+    const active=children.some(([,path])=>path===pathname || (path==="/penjualan" && pathname.endsWith("/penjualan")));
     const open=!!q || (expanded[label] ?? active);
     return <div key={label}>
       <button type="button" aria-expanded={open} className={active ? "current-group" : ""}

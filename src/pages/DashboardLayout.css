@@ -19,15 +19,6 @@
 .home-metrics strong { font-size:clamp(18px,1.5vw,26px); overflow-wrap:anywhere; line-height:1.25; letter-spacing:-.025em; }
 .home-metrics a:first-child { background:#20356d; border-color:#20356d; color:white; }
 .home-metrics a:first-child span,.home-metrics a:first-child svg { color:#e1edff; }
-.store-summary { overflow:auto; max-height:420px; }
-.store-summary table { width:100%; text-align:right; font-size:14px; white-space:nowrap; }
-.store-summary th,.store-summary td { padding:12px; border-bottom:1px solid #e8edf6; }
-.store-summary th:first-child { text-align:left; }
-.store-summary thead th { position:sticky; top:0; background:#f3f6fc; color:#475976; }
-.store-summary small { display:block; color:#607089; }
-.store-summary a { color:#3549bb; font-size:13px; }
-.store-summary a:hover,.home-summary a:hover { text-decoration:underline; }
-.store-summary tbody tr:hover { background:#f7f9fe; }
 @media(max-width:1199px){.home-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }}
 @media(max-width:580px){
   .home-actions a { padding:10px; font-size:13px; gap:6px; }

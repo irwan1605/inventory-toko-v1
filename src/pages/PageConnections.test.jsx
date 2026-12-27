@@ -1,6 +1,7 @@
+import StoreSales from "./Toko/CardPenjualanToko/CardPenjualanToko";
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
 import Dashboard from "./Dashboard";
 import DashboardToko from "./DashboardToko";
 import FinanceReport from "./Reports/FinanceReport";
@@ -15,6 +16,7 @@ jest.mock("jspdf", () => jest.fn());
 jest.mock("qrcode", () => ({ toDataURL: async () => "data:," }));
 jest.mock("../lib/firebaseClient", () => ({ db: {} }));
 jest.mock("firebase/database", () => ({
+  get: async () => ({exists:()=>false,val:()=>null,forEach:()=>{}}),
   ref: (_, path) => path,
   onValue: (path, callback) => {
     const data = path === "masterToko" ? { "store-2": { nama: "CIBINONG" } } : null;
@@ -62,7 +64,19 @@ test("dashboard pusat menghubungkan semua toko dan pintasan laporan",()=>{
   render(<MemoryRouter><Dashboard/></MemoryRouter>);
   const links=screen.getAllByRole("link").map(a=>a.getAttribute("href"));
   expect(links.filter(path=>path.startsWith("/toko/"))).toEqual(
-    Array.from({length:12},(_,i)=>"/toko/"+(i+1))
+    Array.from({length:12},(_,i)=>"/toko/"+(i+1)+"/penjualan")
   );
   expect(links).toEqual(expect.arrayContaining(["/inventory-report","/sales-report","/master-pembelian","/laporan-summary-transfer","/laporan-summary-pembelian","/transfer-barang","/stok-opname"]));
+});
+
+test("kartu penjualan dashboard Cibinong mengarah ke toko 2",()=>{
+  render(<MemoryRouter initialEntries={["/toko/2"]}><Routes>
+    <Route path="/toko/:id" element={<DashboardToko tokoId={2} user={{role:"superadmin"}}/>}/>
+    <Route path="/toko/:tokoId/penjualan" element={<StoreSales/>}/>
+  </Routes></MemoryRouter>);
+  fireEvent.click(screen.getByRole("button",{name:/Input transaksi penjualan lengkap/i}));
+  expect(screen.getByText("FORM PENJUALAN")).toBeInTheDocument();
+  const toko=screen.getByLabelText("Nama Toko");
+  expect(toko).toHaveValue("store-2");
+  expect(toko).toBeDisabled();
 });

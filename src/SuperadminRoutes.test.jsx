@@ -58,7 +58,7 @@ test("semua tautan menu membuka rute yang terdaftar dan panel seluler menutup",(
   const nav=screen.getByRole("navigation",{name:"Menu utama"});
   within(nav).getAllByRole("button").forEach(button=>fireEvent.click(button));
   const links=within(nav).getAllByRole("link");
-  expect(links).toHaveLength(35);
+  expect(links).toHaveLength(36);
   for(const link of links){
     const path=link.getAttribute("href");
     expect(paths).toContain(path.replace(/^\/toko\/\d+$/,"/toko/2"));
