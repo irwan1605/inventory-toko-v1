@@ -1,71 +1,103 @@
-# Getting Started with Create React App
+# Inventory Toko
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Aplikasi web untuk mengelola stok, penjualan, dan akses pengguna di 12 toko Mila Shop. Tim pusat dapat memantau persediaan dan laporan lintas toko. Staf toko hanya dapat membuka ruang kerja toko yang disetujui Superadmin.
 
-## Available Scripts
+[Masuk](https://inventory-toko-v1.vercel.app/) · [Daftar akun](https://inventory-toko-v1.vercel.app/register) · [User Management](https://inventory-toko-v1.vercel.app/user-management) · [Panduan deploy](DEPLOY.md)
 
-In the project directory, you can run:
+## Fitur dan hak akses
 
-### `npm start`
+| Peran | Yang dapat dilakukan |
+| --- | --- |
+| Superadmin | Membuka dashboard pusat dan toko, mengelola data master, stok, pembelian, transfer, laporan, serta akun staf. |
+| PIC Admin | Mencatat penjualan dan melihat riwayat penjualan toko yang ditugaskan. |
+| Admin | Memeriksa laporan penjualan dan menyetujui transaksi yang diajukan pengguna lain di toko yang ditugaskan. |
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+Saat mendaftar, **PIC Admin** dan **Admin** memilih nama toko. Profil muncul di **User Management** dengan status **Menunggu**. Superadmin memeriksa peran dan toko sebelum memilih **Setujui**. Setelah disetujui, staf dapat masuk dengan email dan kata sandi yang sama di perangkat lain.
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+Superadmin dapat mengedit penugasan, mencabut akses, atau menghapus akun staf. **Hapus** menghapus akun dari Firebase Authentication dan profil dari Realtime Database. Setelah berhasil, email dapat didaftarkan ulang. Riwayat transaksi tetap tersimpan.
 
-### `npm test`
+> [!WARNING]
+> Tiga pendaftar Superadmin pertama mendapat akses penuh tanpa undangan. Selama masih ada slot kosong, siapa pun yang dapat membuka pendaftaran bisa mengambilnya. Setelah tiga slot terisi, formulir hanya menampilkan PIC Admin dan Admin.
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## Menjalankan aplikasi di localhost
 
-### `npm run build`
+Gunakan Git, Node.js 22, dan npm. Contoh berikut menggunakan PowerShell. Jika repositori sudah ada di komputer, langsung buka folder proyek dan jalankan `npm.cmd ci`.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+```powershell
+git clone https://github.com/irwan1605/inventory-toko-v1.git
+Set-Location inventory-toko-v1
+npm.cmd ci
+```
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+### Opsi A — Menggunakan Firebase online
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+Gunakan opsi ini jika akun yang didaftarkan di localhost juga harus bisa masuk di Vercel. **Perubahan data akan langsung memengaruhi proyek online** jika keduanya menggunakan konfigurasi Firebase yang sama.
 
-### `npm run eject`
+1. Di Firebase Console, buka **Project settings → General → Your apps** dan pilih aplikasi Web. Pastikan metode **Email/Password** aktif di Authentication.
+2. Buat file `.env.local` di folder yang sama dengan `package.json`. Salin konfigurasi Web Firebase sebagai JSON satu baris. Ganti semua nilai contoh di bawah dengan nilai dari proyek Anda.
+3. Jalankan server dan buka [localhost:3000](http://localhost:3000/) atau alamat yang tercetak di terminal.
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+```dotenv
+REACT_APP_FIREBASE_CONFIG={"apiKey":"API_KEY_WEB","authDomain":"AUTH_DOMAIN","projectId":"PROJECT_ID","databaseURL":"URL_REALTIME_DATABASE","appId":"APP_ID"}
+```
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+```powershell
+npm.cmd start
+```
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+Mulai ulang server setelah mengubah `.env.local`. Variabel `REACT_APP_*` masuk ke dalam aplikasi browser. Jangan menyimpan kunci privat, token administratif, atau kata sandi di dalamnya. Jangan commit `.env.local`.
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+### Opsi B — Menggunakan emulator Firebase
 
-## Learn More
+Untuk menguji alur pendaftaran tanpa memakai slot Superadmin produksi, pasang Java 21 atau lebih baru dan Firebase CLI.
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+```powershell
+npm.cmd install --global firebase-tools
+npm.cmd run local
+```
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+Buka [pendaftaran demo](http://localhost:3060/register?mode=demo) atau [login demo](http://localhost:3060/?mode=demo). Gunakan parameter `?mode=demo` secara eksplisit karena port 3060 juga mendukung mode online. Akun emulator tidak dapat dipakai untuk login di Vercel.
 
-### Code Splitting
+> [!IMPORTANT]
+> Gunakan data fiktif. Jika Firebase CLI sudah login dan memiliki izin, skrip lokal menyalin UID, email, peran, status, dan nomor toko ke `/localhostProfiles` di Firebase online. Kata sandi tidak ikut disalin.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+Hentikan server dengan **Ctrl+C** dan tunggu ekspor data selesai. Lihat [panduan Firebase](FIREBASE.md) untuk rincian penyimpanan lokal.
 
-### Analyzing the Bundle Size
+## Pengujian
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+Jalankan tes aplikasi dari folder proyek.
 
-### Making a Progressive Web App
+```powershell
+npm.cmd test -- --watchAll=false --runInBand
+```
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
+Untuk menguji batas Superadmin, persetujuan staf, pembatasan toko, dan pendaftaran ulang email, biarkan emulator berjalan lalu jalankan `node scripts/test-local.cjs` di terminal kedua. Skrip menggunakan akun sementara dan database uji terpisah.
 
-### Advanced Configuration
+## Deploy otomatis ke Vercel
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
+Repositori [irwan1605/inventory-toko-v1](https://github.com/irwan1605/inventory-toko-v1) sudah terhubung ke proyek Vercel `inventory-toko-v1`. Setiap push yang membawa commit baru ke `main` memicu build produksi. Konfigurasi Firebase untuk Production diatur di Vercel, terpisah dari `.env.local`.
 
-### Deployment
+Setelah tes lulus, tinjau perubahan dan pilih yang ingin dipublikasikan. Untuk file baru, gunakan `git add nama-file` sebelum commit.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
+```powershell
+git branch --show-current
+git status
+git add -p
+git diff --cached --stat
+git commit -m "Perbarui fitur inventori"
+git push origin main
+```
 
-### `npm run build` fails to minify
+Pastikan cabang aktif adalah `main` sebelum commit. Jika bekerja di cabang lain, gabungkan perubahan ke `main` melalui pull request.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
-# managementmilaphone
+1. Buka [Vercel Deployments](https://vercel.com/irwans-projects-3b609aa7/inventory-toko-v1/deployments) dan cocokkan commit terbaru.
+2. Tunggu status **Ready**. Vercel menjalankan `npm run vercel-build`, menerbitkan frontend dari `dist`, dan menyertakan fungsi `api/delete-staff.js`.
+3. Periksa [aplikasi produksi](https://inventory-toko-v1.vercel.app/) dan [halaman pendaftaran](https://inventory-toko-v1.vercel.app/register).
+
+Jika build gagal, buka **Build Logs** pada deployment tersebut. Periksa `REACT_APP_FIREBASE_CONFIG` di lingkungan **Production** jika ada pesan konfigurasi Firebase. Perubahan aturan Realtime Database perlu diterbitkan terpisah. Lihat [DEPLOY.md](DEPLOY.md) untuk langkah tersebut dan alternatif deploy manual.
+
+## Teknologi
+
+- React 18, React Router, dan Tailwind CSS untuk antarmuka.
+- Firebase Authentication dan Realtime Database untuk akun, profil, dan data toko.
+- Vercel Functions dan Google Cloud Workload Identity Federation untuk penghapusan akun staf tanpa menyimpan kunci privat di frontend.
