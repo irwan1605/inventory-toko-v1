@@ -1469,7 +1469,7 @@ export default function DashboardToko(props) {
           <DetailStockToko
             mode="dashboard"
             searchTerm={dashboardSearch}
-            namaToko={isPicToko ? TOKO_AKTIF : state?.namaToko || TOKO_AKTIF}
+            namaToko={isPicToko || ["picadmin","admin"].includes(roleUser) ? TOKO_AKTIF : state?.namaToko || TOKO_AKTIF}
           />
         </div>
       </div>

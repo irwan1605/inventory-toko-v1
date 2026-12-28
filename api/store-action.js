@@ -42,6 +42,17 @@ async function transact(db,user,action,data) {
     return ids[0];
   };
   check(resolve(name)===key && (!data.NAMA_TOKO || data.NAMA_TOKO===name));
+  if(action==="directory"){
+    const rows=async(path,field,fields)=>Object.values(await get(path)||{})
+      .filter(row=>String(row?.[field]||"").trim().toUpperCase()===name)
+      .map((row,i)=>({id:String(i),...pick(row,fields)}));
+    const [employees,sales,heads]=await Promise.all([
+      rows("karyawan","TOKO_BERTUGAS","NAMA JABATAN HANDLE"),
+      rows("dataManagement/masterSales","namaToko","namaSales namaToko"),
+      rows("dataManagement/masterStoreHead","namaToko","namaSH namaToko")
+    ]);
+    return {employees,sales,heads};
+  }
   const time=Date.now(),changes={};
   const path="toko/"+key+"/transaksi/";
   const history=async shop=>{
@@ -81,6 +92,38 @@ async function transact(db,user,action,data) {
           stageImei(changes,{imei,toko:name,brand,barang,action:"PENJUALAN",invoice,refund:false,time});
           changes["imei_refund_lock/"+imei]=null;
           changes["imeiAuditLog/"+movement]={imei,aksi:"SALE",toko:name,tokoId:key,invoice,user:uid,time};
+        }
+      }
+    }
+  } else if(action==="refund" || action==="editSale"){
+    check(valid(data.id));
+    const target=path+data.id;
+    const sale=await get(target);
+    check(sale?.toko===name && sale.invoice && Array.isArray(sale.items) && !sale.deleted && !sale.refundProcessed &&
+      !sale.refundLocked && !sale.pendingImei && sale.statusPembayaran!=="REFUND","Faktur tidak dapat diubah.",409);
+    changes[target+"/updatedAt"]=time;
+    changes[target+"/updatedBy"]=uid;
+    if(action==="editSale"){
+      changes[target+"/user"]={...sale.user,...pick(data.user||{},"namaPelanggan noTlpPelanggan storeHead namaSales")};
+      changes[target+"/payment"]={...sale.payment,...pick(data.payment||{},"status namaMdr nominalMdr tenor cicilan")};
+    }else{
+      changes[target+"/refundProcessed"]=true;
+      changes[target+"/refundLocked"]=true;
+      changes[target+"/refundAt"]=time;
+      changes[target+"/storeRefundMovements"]=true;
+      changes[target+"/statusPembayaran"]="REFUND";
+      for(const item of sale.items){
+        for(const imei of item.imeiList?.length?item.imeiList:["NON-IMEI"]){
+          const tracked=imei!=="NON-IMEI";
+          if(tracked){
+            const inv=await unit(name,imei);
+            const detail=await get("detail_stock/"+imei);
+            check(inv?.STATUS==="SOLD" && detail?.SOLD_BY===sale.invoice,"IMEI tidak sesuai dengan faktur.",409);
+            stageImei(changes,{imei,toko:name,brand:item.namaBrand,barang:item.namaBarang,action:"REFUND",refund:true,time});
+          }
+          changes[path+randomUUID()]={NO_INVOICE:"REF-"+sale.invoice,NAMA_TOKO:name,TANGGAL_TRANSAKSI:new Date(time+25200000).toISOString().slice(0,10),
+            NAMA_BRAND:item.namaBrand,NAMA_BARANG:item.namaBarang,KATEGORI_BRAND:item.kategoriBarang||"",IMEI:imei,QTY:tracked?1:item.qty,
+            STATUS:"REFUND",PAYMENT_METODE:"REFUND",IS_REFUND:true,createdAt:time,CREATED_AT:time,createdBy:uid,refundSaleId:data.id};
         }
       }
     }
@@ -164,6 +207,7 @@ async function transact(db,user,action,data) {
         TIPE:prev?.TIPE||data.TIPE,createdBy:prev?.createdBy||uid,updatedBy:uid,updatedAt:time};
     }
   }
+  check(Date.now()-time<60000,"Waktu transaksi habis. Silakan ulangi.",409);
   const fresh=await get("profiles/"+uid);
   check(fresh?.active===true&&fresh.role===role&&fresh.storeKey===key);
   if(claim){
@@ -182,11 +226,21 @@ async function transact(db,user,action,data) {
   return {id};
 }
 
+let probe,probeTime=0;
 module.exports=async(req,res)=>{
   res.setHeader("Cache-Control","no-store");
   try{
+    // Fixed read-only probe. Never return records or service credentials.
+    if(req.method==="HEAD"){
+      if(!probe || Date.now()-probeTime>60000){
+        probeTime=Date.now();
+        probe=credentials().then(database).then(db=>db("masterToko/1/nama")).then(()=>204).catch(()=>503);
+      }
+      return res.status(await probe).end();
+    }
     check(req.method==="POST" && /^Bearer [\w.-]+$/.test(req.headers.authorization||""),"Masuk ulang.",401);
     const token=req.headers.authorization.slice(7);
+    check(token.split(".").length===3,"Masuk ulang.",401);
     const uid=JSON.parse(Buffer.from(token.split(".")[1],"base64url")).sub;
     check(valid(uid)&&/^[A-Za-z0-9_-]+$/.test(uid));
     // Firebase verifies the ID token before any privileged request.
@@ -195,6 +249,7 @@ module.exports=async(req,res)=>{
     const user=await response.json();
     check(user?.active===true && ["admin","picadmin"].includes(user.role) && user.storeKey===req.body.storeKey);
     const db=database(await credentials());
+    if(req.body.action==="directory") return res.status(200).json(await transact(db,{...user,uid},"directory",{}));
     const lock="staffTransactionLock";
     const previous=await db(lock);
     check(!previous.value || previous.value.expires<Date.now(),"Transaksi lain sedang diproses. Coba lagi.",409);

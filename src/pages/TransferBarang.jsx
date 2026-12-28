@@ -2739,7 +2739,7 @@ Barang hanya bisa ditransfer dari stok toko sendiri.`
       setDaftarTransfer([]);
     } catch (err) {
       console.error(err);
-      alert("❌ Gagal transfer barang");
+      alert(err.message || "❌ Gagal transfer barang");
     }
   };
 

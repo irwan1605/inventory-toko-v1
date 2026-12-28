@@ -117,6 +117,9 @@ async function call(action, payload) {
     for(const actor of [fourth,manager]){
       assert.ok((await request('toko/CIBINONG/transaksi','GET',undefined,actor.idToken)).ok);
       assert.ok(!(await request('toko/PITARA/transaksi','GET',undefined,actor.idToken)).ok);
+      assert.ok(!(await request('detail_stock','GET',undefined,actor.idToken)).ok);
+      assert.ok((await lookup('detail_stock','toko','CIBINONG',actor)).ok);
+      assert.ok(!(await lookup('detail_stock','toko','PITARA',actor)).ok);
       assert.ok(!(await request('transfer_barang','GET',undefined,actor.idToken)).ok);
       assert.deepEqual(Object.keys(await (await lookup('transfer_barang','ke','CIBINONG',actor)).json()),['a']);
       assert.ok(!(await lookup('transfer_barang','tokoPengirim','PITARA',actor)).ok);

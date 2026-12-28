@@ -1,4 +1,4 @@
-import {storeAction} from "./storeAction";
+import {storeAction,storeDirectory} from "./storeAction";
 import {storeScope,scopedTransfers} from "./storeScope";
 import { stageImei } from "./imeiStock";
 import { readStoreHistory } from "./storeHistory";
@@ -1572,6 +1572,7 @@ export const updateTransferRequest = (id, data) => {
 
 // Listen realtime seluruh karyawan
 export const listenKaryawan = (callback) => {
+  if(storeScope()) return storeDirectory("employees",callback);
   const r = ref(db, "karyawan");
   const unsub = onValue(
     r,
@@ -3884,6 +3885,7 @@ export const voidTransaksiPenjualan = async (penjualanId) => {
 /* ================= MASTER SALES ================= */
 
 export const listenMasterSales = (callback) => {
+  if(storeScope()) return storeDirectory("sales",callback);
   const r = ref(db, "dataManagement/masterSales");
   return onValue(r, (snap) => {
     const raw = snap.val() || {};
@@ -4020,7 +4022,7 @@ const masterSales = createMasterHelpers("masterSales");
 
 // MASTER STORE HEAD (SH)
 const masterStoreHead = createMasterHelpers("masterStoreHead");
-export const listenMasterStoreHead = masterStoreHead.listen;
+export const listenMasterStoreHead = cb=>storeScope()?storeDirectory("heads",cb):masterStoreHead.listen(cb);
 export const addMasterStoreHead = masterStoreHead.add;
 export const updateMasterStoreHead = masterStoreHead.update;
 export const deleteMasterStoreHead = masterStoreHead.delete;

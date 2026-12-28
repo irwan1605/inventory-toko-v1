@@ -177,10 +177,12 @@ export const listenPendingTransferRequestsCached = cb=>storeScope()?scopedTransf
 const pending = createSharedListener(
   listenPendingTransferRequests
 );
-export const listenMasterStoreHeadCached = createSharedListener(
+export const listenMasterStoreHeadCached = cb=>storeScope()?listenMasterStoreHead(cb):heads(cb);
+const heads = createSharedListener(
   listenMasterStoreHead
 );
-export const listenKaryawanCached = createSharedListener(listenKaryawan);
+export const listenKaryawanCached = cb=>storeScope()?listenKaryawan(cb):employees(cb);
+const employees=createSharedListener(listenKaryawan);
 export const listenMasterPaymentMetodeCached = createSharedListener(
   listenMasterPaymentMetode
 );

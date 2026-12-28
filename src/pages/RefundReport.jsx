@@ -18,7 +18,7 @@ export default function RefundReport() {
         // =========================
         // 1️⃣ REFUND DARI PENJUALAN (ADA ITEMS)
         // =========================
-        if (t.statusPembayaran === "REFUND" && Array.isArray(t.items)) {
+        if (t.statusPembayaran === "REFUND" && !t.storeRefundMovements && Array.isArray(t.items)) {
           t.items.forEach((it, idx) => {
             // IMEI
             if (Array.isArray(it.imeiList) && it.imeiList.length) {

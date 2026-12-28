@@ -28,8 +28,12 @@
       ".write": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)"
     },
     "detail_stock": {
-      ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)",
-      ".write": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)"
+      ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid) || (auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('storeKey').isString() && (root.child('profiles').child(auth.uid).child('role').val() === 'admin' || root.child('profiles').child(auth.uid).child('role').val() === 'picadmin') && root.child('masterToko').child(root.child('profiles').child(auth.uid).child('storeKey').val()).child('nama').isString() && (query.orderByChild === 'toko' || query.orderByChild === 'NAMA_TOKO') && query.equalTo === root.child('masterToko').child(root.child('profiles').child(auth.uid).child('storeKey').val()).child('nama').val())",
+      ".write": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)",
+      ".indexOn": [
+        "toko",
+        "NAMA_TOKO"
+      ]
     },
     "stock": {
       ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)",
@@ -53,7 +57,7 @@
       ".write": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)"
     },
     "masterBank": {
-      ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)",
+      ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid) || (auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('storeKey').isString() && (root.child('profiles').child(auth.uid).child('role').val() === 'admin' || root.child('profiles').child(auth.uid).child('role').val() === 'picadmin'))",
       ".write": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)"
     },
     "imei_lock": {
@@ -73,7 +77,7 @@
       ".write": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)"
     },
     "masterKategoriBarang": {
-      ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)",
+      ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid) || (auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('storeKey').isString() && (root.child('profiles').child(auth.uid).child('role').val() === 'admin' || root.child('profiles').child(auth.uid).child('role').val() === 'picadmin'))",
       ".write": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)"
     },
     "penjualan": {
@@ -105,7 +109,19 @@
     },
     "dataManagement": {
       ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)",
-      ".write": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)"
+      ".write": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)",
+      "masterBarang": {
+        ".read": "auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('storeKey').isString() && (root.child('profiles').child(auth.uid).child('role').val() === 'admin' || root.child('profiles').child(auth.uid).child('role').val() === 'picadmin')"
+      },
+      "masterBarangHarga": {
+        ".read": "auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('storeKey').isString() && (root.child('profiles').child(auth.uid).child('role').val() === 'admin' || root.child('profiles').child(auth.uid).child('role').val() === 'picadmin')"
+      },
+      "masterMDR": {
+        ".read": "auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('storeKey').isString() && (root.child('profiles').child(auth.uid).child('role').val() === 'admin' || root.child('profiles').child(auth.uid).child('role').val() === 'picadmin')"
+      },
+      "masterTenor": {
+        ".read": "auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('storeKey').isString() && (root.child('profiles').child(auth.uid).child('role').val() === 'admin' || root.child('profiles').child(auth.uid).child('role').val() === 'picadmin')"
+      }
     },
     "stockLog": {
       ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)",
@@ -117,10 +133,13 @@
     },
     "surat_jalan": {
       ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)",
-      ".write": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)"
+      ".write": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)",
+      "$id": {
+        ".read": "auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('storeKey').isString() && (root.child('profiles').child(auth.uid).child('role').val() === 'admin' || root.child('profiles').child(auth.uid).child('role').val() === 'picadmin') && root.child('masterToko').child(root.child('profiles').child(auth.uid).child('storeKey').val()).child('nama').isString() && (data.child('tokoPengirim').val() === root.child('masterToko').child(root.child('profiles').child(auth.uid).child('storeKey').val()).child('nama').val() || data.child('tokoTujuan').val() === root.child('masterToko').child(root.child('profiles').child(auth.uid).child('storeKey').val()).child('nama').val())"
+      }
     },
     "masterToko": {
-      ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)",
+      ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid) || (auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('storeKey').isString() && (root.child('profiles').child(auth.uid).child('role').val() === 'admin' || root.child('profiles').child(auth.uid).child('role').val() === 'picadmin'))",
       ".write": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)"
     },
     "transferRequests": {
@@ -144,7 +163,7 @@
       ".write": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)"
     },
     "master_payment_metode": {
-      ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)",
+      ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid) || (auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('storeKey').isString() && (root.child('profiles').child(auth.uid).child('role').val() === 'admin' || root.child('profiles').child(auth.uid).child('role').val() === 'picadmin'))",
       ".write": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)"
     },
     "masterPelanggan": {
@@ -152,7 +171,7 @@
       ".write": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)"
     },
     "master_bank": {
-      ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)",
+      ".read": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid) || (auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('storeKey').isString() && (root.child('profiles').child(auth.uid).child('role').val() === 'admin' || root.child('profiles').child(auth.uid).child('role').val() === 'picadmin'))",
       ".write": "auth != null && (root.child('superadmins/1/uid').val() === auth.uid || root.child('superadmins/2/uid').val() === auth.uid || root.child('superadmins/3/uid').val() === auth.uid)"
     },
     "sparepartPurchases": {

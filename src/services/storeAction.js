@@ -13,3 +13,15 @@ export async function storeAction(action,data) {
   if(!response.ok) throw new Error(result.error || "Transaksi gagal.");
   return result;
 }
+
+const requests=new WeakMap();
+export function storeDirectory(key,callback){
+  const user=storeScope();
+  let active=true;
+  if(!requests.has(user)){
+    requests.set(user,storeAction("directory",{}).finally(()=>requests.delete(user)));
+  }
+  requests.get(user).then(result=>{if(active)callback(result[key]);})
+    .catch(()=>{if(active)callback([]);});
+  return ()=>{active=false;};
+}

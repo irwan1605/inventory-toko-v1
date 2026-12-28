@@ -22,7 +22,7 @@ function combine(sources,callback) {
 export function scopedRows(db,callback) {
   const {storeKey,tokoNama}=scope;
   return combine([...new Set([tokoNama,storeKey])].map(key=>ref(db,"toko/"+key+"/transaksi")),data=>{
-    callback(Object.entries(data).filter(([,r])=>r && (!r.NAMA_TOKO || r.NAMA_TOKO.trim().toUpperCase()===tokoNama))
+    callback(Object.entries(data).filter(([,r])=>r && (!r.NAMA_TOKO || String(r.NAMA_TOKO).trim().toUpperCase()===tokoNama))
       .map(([id,r])=>({...r,id,tokoId:storeKey,NAMA_TOKO:tokoNama}))
       .sort((a,b)=>Number(b.createdAt||0)-Number(a.createdAt||0)));
   });

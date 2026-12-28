@@ -178,7 +178,7 @@ export default function FinanceReport() {
   }
 
   // masterToko pakai ALL_TOKO
-  const masterToko = ALL_TOKO;
+  const masterToko = storeScope()?[tokoLogin]:ALL_TOKO;
 
   const [masterBarang, setMasterBarang] = useState([]);
   const [masterKaryawan, setMasterKaryawan] = useState([]);
@@ -218,7 +218,7 @@ export default function FinanceReport() {
   }, [isPicToko, tokoLogin]);
 
   useEffect(() => {
-    const unsubKaryawan = onValue(ref(db, "karyawan"), (snap) => {
+    const unsubKaryawan = storeScope()?listenKaryawan(rows=>setMasterKaryawan(rows.map(r=>({nama:r.NAMA,jabatan:r.JABATAN,handle:r.HANDLE})))):onValue(ref(db, "karyawan"), (snap) => {
       const arr = [];
       snap.forEach((c) => {
         const v = c.val();
@@ -296,7 +296,7 @@ export default function FinanceReport() {
   const formEmpty = {
     TIPE: "SETORAN",
     TANGGAL_TRANSAKSI: todayStr(),
-    NAMA_TOKO: "CILANGKAP PUSAT",
+    NAMA_TOKO: storeScope()?.tokoNama || "CILANGKAP PUSAT",
 
     // ===== TAHAP 1 =====
     NAMA_PELANGGAN: "",

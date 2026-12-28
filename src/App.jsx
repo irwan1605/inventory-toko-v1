@@ -236,6 +236,7 @@ function InventoryApp() {
                   <Route path="/sales-report" element={<SalesReport/>}/>
                   <Route path="/laporan-retur" element={<RefundReport/>}/>
                   <Route path="/inventory-report" element={<InventoryReport/>}/>
+                  <Route path="/table/detail-stock-toko" element={<DetailStockToko namaToko={TOKO_LABELS[user.toko]}/>}/>
                   <Route path="/stok-opname" element={<StockOpname/>}/>
                   <Route path="/laporan-summary-transfer" element={<SummaryTransferReport/>}/>
                   <Route path="/laporan-summary-pembelian" element={<SummaryPembelianReport/>}/>

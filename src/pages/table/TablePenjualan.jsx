@@ -1,3 +1,5 @@
+import {storeScope} from "../../services/storeScope";
+import {storeAction} from "../../services/storeAction";
 import TOKO_LABELS, { storeId } from "../../data/TokoLabels";
 // =======================================================
 // TablePenjualan.jsx — FINAL VERSION 100% FIXED
@@ -167,6 +169,7 @@ function TablePenjualan({ data = [] }) {
 
 
   useEffect(() => {
+    if(storeScope()) return;
     const unsub = listenRefundRealtime(setGlobalRefundRealtime);
 
     return () => unsub && unsub();
@@ -232,7 +235,7 @@ function TablePenjualan({ data = [] }) {
   /* ================= USER LOGIN ================= */
   const userLogin = useMemo(() => {
     try {
-      return JSON.parse(localStorage.getItem("user") || localStorage.getItem("userLogin")) || {};
+      return storeScope() || JSON.parse(localStorage.getItem("user") || localStorage.getItem("userLogin")) || {};
     } catch {
       return {};
     }
@@ -258,7 +261,7 @@ function TablePenjualan({ data = [] }) {
     }
 
     // fallback dari login
-    return userLogin?.toko || userLogin?.namaToko || "";
+    return storeScope()?.tokoNama || userLogin?.toko || userLogin?.namaToko || "";
   }, [userLogin]);
 
   /* ================= LOAD DATA ================= */
@@ -914,12 +917,12 @@ function TablePenjualan({ data = [] }) {
   };
 
   const handleEdit = (row) => {
-    if (!isSuperAdmin) return;
+    if (!isSuperAdmin && !storeScope()) return;
 
     const trx = rows.find((x) => x.id === row.id);
     if (!trx) return alert("Data transaksi tidak ditemukan");
 
-    setEditData(trx);
+    setEditData(structuredClone(trx));
     setShowEdit(true);
   };
 
@@ -962,7 +965,8 @@ function TablePenjualan({ data = [] }) {
 
   const handleSaveEdit = async () => {
     try {
-      await updateTransaksiPenjualan(editData.id, editData, userLogin);
+      if(storeScope()) await storeAction("editSale",{id:editData.id,user:editData.user,payment:editData.payment});
+      else await updateTransaksiPenjualan(editData.id, editData, userLogin);
       // 🔥 FORCE REALTIME REFRESH
       await new Promise((resolve) => setTimeout(resolve, 500));
 
@@ -1017,6 +1021,14 @@ function TablePenjualan({ data = [] }) {
         return;
       }
 
+      if(storeScope()){
+        if(!window.confirm("Refund seluruh transaksi "+row.invoice+" dan kembalikan stok?")) return;
+        setRefundLoading(row.id);
+        try { await storeAction("refund",{id:row.id}); alert("Refund berhasil."); }
+        catch(error){alert(error.message);}
+        finally { setRefundLoading(null); }
+        return;
+      }
       const success = await handleRefundPenjualan({
         row,
         rows,
@@ -1431,18 +1443,18 @@ function TablePenjualan({ data = [] }) {
                     <button
                       onClick={() => handleEdit(row)}
                       className={`px-2 py-1 rounded text-xs ${
-                        isSuperAdmin
+                        isSuperAdmin || storeScope()
                           ? "bg-yellow-500 text-white"
                           : "bg-gray-300 text-gray-500 cursor-not-allowed"
                       }`}
-                      disabled={!isSuperAdmin}
+                      disabled={!isSuperAdmin && !storeScope()}
                     >
                       ✏️ Edit
                     </button>
 
                     {/* REFUND */}
 
-                    {isSuperAdmin && (
+                    {(isSuperAdmin || storeScope()) && (
                       <button
                         onClick={() => handleRefund(row)}
                         disabled={
@@ -1533,7 +1545,7 @@ function TablePenjualan({ data = [] }) {
               {/* HEADER */}
               <input
                 type="date"
-                value={editData.tanggal || ""}
+                readOnly={!!storeScope()} value={editData.tanggal || ""}
                 onChange={(e) =>
                   setEditData({ ...editData, tanggal: e.target.value })
                 }
@@ -1541,7 +1553,7 @@ function TablePenjualan({ data = [] }) {
                 placeholder="Tanggal"
               />
               <input
-                value={editData.invoice || ""}
+                readOnly={!!storeScope()} value={editData.invoice || ""}
                 onChange={(e) =>
                   setEditData({ ...editData, invoice: e.target.value })
                 }
@@ -1549,7 +1561,7 @@ function TablePenjualan({ data = [] }) {
                 placeholder="No Invoice"
               />
               <input
-                value={editData.toko || ""}
+                readOnly={!!storeScope()} value={editData.toko || ""}
                 onChange={(e) =>
                   setEditData({ ...editData, toko: e.target.value })
                 }
@@ -1617,7 +1629,7 @@ function TablePenjualan({ data = [] }) {
 
               {/* ITEM */}
               <input
-                value={editData.items?.[0]?.kategoriBarang || ""}
+                readOnly={!!storeScope()} value={editData.items?.[0]?.kategoriBarang || ""}
                 onChange={(e) => {
                   const items = [...editData.items];
                   items[0].kategoriBarang = e.target.value;
@@ -1627,7 +1639,7 @@ function TablePenjualan({ data = [] }) {
                 placeholder="Kategori"
               />
               <input
-                value={editData.items?.[0]?.namaBrand || ""}
+                readOnly={!!storeScope()} value={editData.items?.[0]?.namaBrand || ""}
                 onChange={(e) => {
                   const items = [...editData.items];
                   items[0].namaBrand = e.target.value;
@@ -1637,7 +1649,7 @@ function TablePenjualan({ data = [] }) {
                 placeholder="Brand"
               />
               <input
-                value={editData.items?.[0]?.namaBarang || ""}
+                readOnly={!!storeScope()} value={editData.items?.[0]?.namaBarang || ""}
                 onChange={(e) => {
                   const items = [...editData.items];
                   items[0].namaBarang = e.target.value;
@@ -1647,7 +1659,7 @@ function TablePenjualan({ data = [] }) {
                 placeholder="Nama Barang"
               />
               <input
-                value={editData.items?.[0]?.imeiList?.join(",") || ""}
+                readOnly={!!storeScope()} value={editData.items?.[0]?.imeiList?.join(",") || ""}
                 onChange={(e) => {
                   const items = [...editData.items];
                   items[0].imeiList = e.target.value.split(",");
@@ -1658,7 +1670,7 @@ function TablePenjualan({ data = [] }) {
               />
               <input
                 type="number"
-                value={editData.items?.[0]?.qty || 0}
+                readOnly={!!storeScope()} value={editData.items?.[0]?.qty || 0}
                 onChange={(e) => {
                   const items = [...editData.items];
                   items[0].qty = Number(e.target.value);
@@ -1671,7 +1683,7 @@ function TablePenjualan({ data = [] }) {
               {/* HARGA */}
               <input
                 type="number"
-                value={editData.items?.[0]?.hargaSRP || 0}
+                readOnly={!!storeScope()} value={editData.items?.[0]?.hargaSRP || 0}
                 onChange={(e) => {
                   const items = [...editData.items];
                   items[0].hargaSRP = Number(e.target.value);
@@ -1683,7 +1695,7 @@ function TablePenjualan({ data = [] }) {
 
               <input
                 type="number"
-                value={editData.items?.[0]?.hargaGrosir || 0}
+                readOnly={!!storeScope()} value={editData.items?.[0]?.hargaGrosir || 0}
                 onChange={(e) => {
                   const items = [...editData.items];
                   items[0].hargaGrosir = Number(e.target.value);
@@ -1695,7 +1707,7 @@ function TablePenjualan({ data = [] }) {
 
               <input
                 type="number"
-                value={editData.items?.[0]?.hargaReseller || 0}
+                readOnly={!!storeScope()} value={editData.items?.[0]?.hargaReseller || 0}
                 onChange={(e) => {
                   const items = [...editData.items];
                   items[0].hargaReseller = Number(e.target.value);
@@ -1771,7 +1783,7 @@ function TablePenjualan({ data = [] }) {
               />
               <input
                 type="number"
-                value={editData.payment?.grandTotal || 0}
+                readOnly={!!storeScope()} value={editData.payment?.grandTotal || 0}
                 onChange={(e) =>
                   setEditData({
                     ...editData,
@@ -1786,7 +1798,7 @@ function TablePenjualan({ data = [] }) {
               />
 
               <input
-                value={editData.statusPembayaran || ""}
+                readOnly={!!storeScope()} value={editData.statusPembayaran || ""}
                 onChange={(e) =>
                   setEditData({ ...editData, statusPembayaran: e.target.value })
                 }
