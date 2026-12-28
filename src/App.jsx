@@ -24,7 +24,8 @@ import InventoryReport from "./pages/Reports/InventoryReport";
 import UserManagement from "./pages/UserManagement";
 import StoreWorkspace from "./pages/StoreWorkspace";
 import Login from "./pages/Login";
-import { firebaseError, localMode, emulatorAvailable } from "./lib/firebaseClient";
+import { db, firebaseError, localMode, emulatorAvailable } from "./lib/firebaseClient";
+import { watchSaleRecovery } from "./services/storeSale";
 import { auth, login, register, logout as signOut, observeSession, watchAdminAvailability, saveStaffProfile } from "./lib/inventory";
 import { startSession, clearSession } from "./utils/sessionManager";
 import ServiceHandphone from "./pages/ServiceHandphone";
@@ -155,6 +156,10 @@ function InventoryApp() {
     setUser(null);
   }, []);
   useAutoLogout(logout);
+  useEffect(() => {
+    if (user?.role !== "superadmin" || !db?.app) return;
+    return watchSaleRecovery(db);
+  }, [user?.role]);
   useEffect(() => {
     if (auth) return observeSession(account => {
       if (account || !auth.currentUser) setRestoring(false);

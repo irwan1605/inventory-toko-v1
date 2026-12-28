@@ -1,6 +1,6 @@
 import { stageImei } from "./imeiStock";
 import { legacyHistory } from "./storeHistory";
-import { get, push, ref, runTransaction, update } from "firebase/database";
+import { get, onValue, push, ref, runTransaction, update } from "firebase/database";
 import { buildFinalNonImeiStock } from "../features/FiturPenjualan/nonImeiStock/buildFinalNonImeiStock";
 import { buildFinalImeiOwnerTracker } from "../utils/stock/stockTransactionOrder";
 
@@ -38,7 +38,7 @@ function validateAvailability(rows, sale) {
 }
 
 // The invoice is the report record. Only its movement rows change the stock balance.
-export async function commitStoreSale(db, sale) {
+export async function saveSaleLedger(db, sale) {
   if (!sale.tokoId || !sale.toko || !norm(sale.invoice) || !sale.items?.length)
     throw new Error("Faktur, toko dan barang wajib lengkap.");
   const ledger = ref(db,"toko/"+sale.tokoId+"/transaksi");
@@ -49,7 +49,7 @@ export async function commitStoreSale(db, sale) {
     throw new Error("Total pembayaran tidak sesuai dengan barang.");
   const invoice = {...sale,id,trxKey:id,createdAt,NAMA_TOKO:sale.toko,statusPembayaran:"OK"};
   const writes = {[id]:invoice};
-  const mirror = {};
+  const units = [];
   for (const item of sale.items) {
     const codes = item.imeiList?.length ? item.imeiList : [""];
     for (const code of codes) {
@@ -64,22 +64,23 @@ export async function commitStoreSale(db, sale) {
         PAYMENT_METODE:"PENJUALAN", STATUS:"Approved"
       };
       if (imei) {
-        stageImei(mirror, {imei, toko:sale.toko, brand:item.namaBrand, barang:item.namaBarang,
-          action:"PENJUALAN", invoice:sale.invoice, refund:false, time:createdAt});
         const unit = (await get(ref(db,"inventory/"+sale.toko+"/"+imei))).val();
         if (unit?.TRANSFER_ID || unit?.LOCK_TRANSFER || unit?.STATUS === "RESERVED")
           throw new Error("IMEI sedang ditransfer: "+imei);
-        mirror["imei_refund_lock/"+imei]=null;
-        mirror["imeiAuditLog/"+key]={imei,aksi:"SALE",toko:sale.toko,tokoId:sale.tokoId,invoice:sale.invoice,user:sale.createdBy || "",time:createdAt};
+        units.push(key);
       }
     }
   }
+  if (units.length) invoice.pendingImei = units;
   // Retry with the latest store ledger if another cashier commits concurrently.
   const legacy = await legacyHistory(db, sale.tokoId, sale.toko);
-  if (!(await get(ledger)).exists() && !Object.keys(legacy).length) throw new Error("Stok toko belum tersedia.");
+  const hasLedger = (await get(ledger)).exists();
+  if (!hasLedger && !Object.keys(legacy).length) throw new Error("Stok toko belum tersedia.");
   let reason;
   const result = await runTransaction(ledger, current => {
-    if (!current && !Object.keys(legacy).length) return null; // Firebase retries a cold local snapshot against the server.
+    // A cold transaction cache can be empty even after get(). Don't validate
+    // legacy rows alone when the server also has movements under the store ID.
+    if (!current && hasLedger) return null;
     try {
       validateAvailability(Object.values({...legacy, ...current}),sale);
       return {...current,...writes};
@@ -87,10 +88,80 @@ export async function commitStoreSale(db, sale) {
   },{applyLocally:false});
   if (!result.committed || !result.snapshot.hasChild(id))
     throw reason || new Error("Stok berubah. Periksa kembali transaksi.");
-  // Never ask the cashier to submit again after the ledger has committed.
-  if (Object.keys(mirror).length) {
-    try { await update(ref(db),mirror); }
-    catch { return {id,detailPending:true}; }
+  return {id, rows:result.snapshot.val()};
+}
+
+// Use the committed movement keys as audit IDs. Finishing the same invoice twice
+// must never add a movement, even when two tabs recover it at the same time.
+async function finishSale(db, tokoId, id, rows) {
+  const sale = rows[id];
+  if (!sale?.pendingImei) return;
+  const patch = {["toko/"+tokoId+"/transaksi/"+id+"/pendingImei"]:null};
+  const owners = buildFinalImeiOwnerTracker(Object.values(rows),norm);
+  for (const key of sale.pendingImei) {
+    const movement = rows[key];
+    if (typeof key !== "string" || !/^[-_a-zA-Z0-9]+$/.test(key) ||
+        movement?.saleId !== id || !movement.IMEI || movement.PAYMENT_METODE !== "PENJUALAN" ||
+        movement.STATUS !== "Approved" || movement.NO_INVOICE !== sale.invoice ||
+        movement.NAMA_TOKO !== sale.toko)
+      throw new Error("Periksa baris IMEI untuk faktur "+sale.invoice);
+    const {IMEI:imei, NAMA_TOKO:toko, createdAt:time, NO_INVOICE:invoice} = movement;
+    const owner = owners[imei];
+    if (!sale.refundProcessed && !sale.deleted && owner?.metode === "PENJUALAN" &&
+        norm(owner.toko) === norm(toko) && !Object.values(rows).some(r =>
+          r.IMEI === imei && r.PAYMENT_METODE === "PENJUALAN" && r.createdAt > time)) {
+      stageImei(patch,{imei,toko,brand:movement.NAMA_BRAND,barang:movement.NAMA_BARANG,
+        action:"PENJUALAN",invoice,refund:false,time});
+      patch["imei_refund_lock/"+imei]=null;
+    }
+    patch["imeiAuditLog/"+key]={imei,aksi:"SALE",toko,tokoId,invoice,user:sale.createdBy||"",time};
   }
-  return {id,detailPending:false};
+  await update(ref(db),patch);
+}
+
+export async function commitStoreSale(db,sale) {
+  const {id,rows}=await saveSaleLedger(db,sale);
+  try {
+    await finishSale(db,sale.tokoId,id,rows);
+    return {id,detailPending:false};
+  } catch {
+    // The invoice already exists. Never ask the cashier to resubmit it.
+    return {id,detailPending:true};
+  }
+}
+
+export async function recoverStoreSales(db) {
+  const stores=(await get(ref(db,"toko"))).val() || {};
+  let count=0;
+  for(const [tokoId,store] of Object.entries(stores)){
+    const rows=store?.transaksi || {};
+    for(const [id,sale] of Object.entries(rows)){
+      if(!Array.isArray(sale?.pendingImei) || sale.id !== id || !sale.invoice ||
+         String(sale.tokoId) !== tokoId || sale.PAYMENT_METODE) continue;
+      await finishSale(db,tokoId,id,rows);
+      count++;
+    }
+  }
+  return count;
+}
+
+export function watchSaleRecovery(db) {
+  let stopped = false;
+  let retry;
+  const sync = async () => {
+    try {
+      await recoverStoreSales(db);
+    } catch {
+      if (!stopped) retry = setTimeout(sync, 30000);
+    }
+  };
+  const unsubscribe = onValue(ref(db, ".info/connected"), snapshot => {
+    clearTimeout(retry);
+    if (snapshot.val()) sync();
+  });
+  return () => {
+    stopped = true;
+    clearTimeout(retry);
+    unsubscribe();
+  };
 }
