@@ -22,7 +22,7 @@ import DashboardToko from "./pages/DashboardToko";
 import SalesReport from "./pages/Reports/SalesReport";
 import InventoryReport from "./pages/Reports/InventoryReport";
 import UserManagement from "./pages/UserManagement";
-import StoreWorkspace from "./pages/StoreWorkspace";
+import StoreWorkspace, { staffPages } from "./pages/StoreWorkspace";
 import Login from "./pages/Login";
 import { db, firebaseError, localMode, emulatorAvailable } from "./lib/firebaseClient";
 import { watchSaleRecovery } from "./services/storeSale";
@@ -217,9 +217,11 @@ function InventoryApp() {
               <button className="ml-4 text-indigo-700" onClick={logout}>Keluar</button>
             </section>
           </main>
-        ) : user?.storeKey ? (
+        ) : ["admin","picadmin"].includes(user?.role) ? (
           <Routes>
-            <Route path={"/toko/" + user.toko} element={<StoreWorkspace key={JSON.stringify([user.uid, user.storeKey, user.role, user.toko])} user={user} logout={logout} />} />
+            {staffPages(user).map(page => <Route key={page.path} path={page.path}
+              element={<StoreWorkspace key={JSON.stringify([user.uid,user.storeKey,user.role,user.toko])}
+                user={user} logout={logout} />} />)}
             <Route path="*" element={<Navigate to={"/toko/" + user.toko} replace />} />
           </Routes>
         ) : !user ? (

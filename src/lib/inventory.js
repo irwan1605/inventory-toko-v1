@@ -6,6 +6,20 @@ export { auth, db };
 const inventory = db && ref(db, "inventory_cache");
 let registration;
 
+// Existing approved profiles predate the store-scoped directory index.
+async function indexApprovedAdmins() {
+  const snapshot = await get(ref(db, "profiles"));
+  const missing = Object.entries(snapshot.val() || {}).filter(([,p]) =>
+    p.role === "admin" && p.active === true && p.storeKey && !p.adminStore);
+  for (const [uid,p] of missing) {
+    await runTransaction(ref(db, "profiles/" + uid), current => {
+      if (!current) return null;
+      if (current.active && current.role === "admin" && current.storeKey === p.storeKey && !current.adminStore)
+        return {...current, adminStore:current.storeKey};
+    }, {applyLocally:false});
+  }
+}
+
 export function watchAdminAvailability(onChange) {
   if (localMode) return onValue(ref(db, "superadmins"), snap => onChange(snap.size < 3), () => onChange(false));
   // Only the occupancy flags are public. Older slots without a flag deny reads.
@@ -120,6 +134,7 @@ export function observeSession(setUser, status) {
         setUser(user);
         status("");
         if (account.uid) {
+          indexApprovedAdmins().catch(() => status("Indeks Admin toko belum dapat diperbarui."));
           updateProfile(ref(db, "profiles/" + account.uid), {
             ...(adminName ? {name:adminName} : {}),
             email: account.email, role: "superadmin", active: true

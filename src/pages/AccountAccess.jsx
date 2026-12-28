@@ -101,6 +101,8 @@ function Accounts() {
         next.storeKey = matches[0]?.id || String(next.toko);
       }
       if (!next.active) delete next.storeKey;
+      if (next.active && next.role === "admin") next.adminStore = next.storeKey;
+      else delete next.adminStore;
       if (next.email !== row.email || row.pendingEmail) {
         if (localMode) throw new Error("Perubahan email memerlukan mode online.");
         const token = await auth.currentUser.getIdToken();

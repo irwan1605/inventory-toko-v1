@@ -11,7 +11,7 @@ async function request(path, method, data, token) {
 }
 const accounts = [];
 // Exercise the production handler against a disposable local namespace.
-async function deleteThroughApi(caller,uid,edit) {
+async function deleteThroughApi(caller,uid,edit,scope) {
   const source = require('node:fs').readFileSync('api/delete-staff.js','utf8');
   const sandbox = {
     module:{}, encodeURIComponent,
@@ -27,7 +27,7 @@ async function deleteThroughApi(caller,uid,edit) {
   require('node:vm').runInNewContext(source+'\naccessToken = async () => "owner";',sandbox);
   const res = {setHeader(){},status(code){this.code=code;return this},json(body){this.body=body},end(){}};
   const handler = edit ? sandbox.module.exports.updateStaff : sandbox.module.exports;
-  await handler({method:'POST',headers:{authorization:'Bearer '+caller.idToken},body:{uid,...edit}},res);
+  await handler({method:'POST',headers:{authorization:'Bearer '+caller.idToken},body:{uid,...edit,...scope}},res);
   return res;
 }
 async function call(action, payload) {
@@ -93,7 +93,7 @@ async function call(action, payload) {
       assert.deepEqual(list[account.localId],profile);
       assert.ok(!(await request('profiles','GET',undefined,account.idToken)).ok);
       assert.ok(!(await request('toko/shop2/transaksi','GET',undefined,account.idToken)).ok);
-      const approved = {...profile,active:true,storeKey:'shop2'};
+      const approved = {...profile,active:true,storeKey:'shop2',...(role==='admin'?{adminStore:'shop2'}:{})};
       assert.ok(!(await request(path,'PUT',approved,account.idToken)).ok, 'no self approval');
       assert.ok((await request(path,'PUT',approved,owner.idToken)).ok, 'approve '+role);
       const fresh = await call('signInWithPassword',{email:account.email,password:passwords.get(account.email),returnSecureToken:true});
@@ -104,9 +104,51 @@ async function call(action, payload) {
     }
     const path = 'toko/shop2/transaksi/example';
     const sale = {createdBy:fourth.localId,tokoId:'shop2',PAYMENT_METODE:'PENJUALAN',STATUS:'Pending',QTY:1,HARGA_UNIT:10,NAMA_BARANG:'Demo'};
-    assert.ok((await request(path,'PUT',sale,fourth.idToken)).ok,'submit');
+    assert.ok(!(await request(path,'PUT',sale,fourth.idToken)).ok,'staff reports are read-only');
+    assert.ok((await request(path,'PUT',sale,owner.idToken)).ok);
     assert.ok(!(await request(path+'/STATUS','PUT','Approved',fourth.idToken)).ok);
-    assert.ok((await request(path+'/STATUS','PUT','Approved',manager.idToken)).ok,'approval');
+    assert.ok(!(await request(path+'/STATUS','PUT','Approved',manager.idToken)).ok,'no staff approval');
+    const lookup=(branch,field,value,actor)=>fetch(root+branch+'.json?'+new URLSearchParams({
+      ns,auth:actor.idToken,orderBy:JSON.stringify(field),equalTo:JSON.stringify(value)
+    }));
+    await request('masterToko/shop2','PUT',{nama:'CIBINONG'},'owner');
+    await request('transfer_barang','PUT',{a:{ke:'CIBINONG',tokoPengirim:'PITARA'},b:{ke:'PITARA',tokoPengirim:'BENGKEL'}},'owner');
+    for(const actor of [fourth,manager]){
+      assert.ok((await request('toko/CIBINONG/transaksi','GET',undefined,actor.idToken)).ok);
+      assert.ok(!(await request('toko/PITARA/transaksi','GET',undefined,actor.idToken)).ok);
+      assert.ok(!(await request('transfer_barang','GET',undefined,actor.idToken)).ok);
+      assert.deepEqual(Object.keys(await (await lookup('transfer_barang','ke','CIBINONG',actor)).json()),['a']);
+      assert.ok(!(await lookup('transfer_barang','tokoPengirim','PITARA',actor)).ok);
+      assert.ok(!(await lookup('profiles','adminStore','shop1',actor)).ok);
+    }
+    assert.ok(!(await lookup('profiles','adminStore','shop2',manager)).ok);
+    assert.deepEqual(Object.keys(await (await lookup('profiles','adminStore','shop2',fourth)).json()),[manager.localId]);
+    const target='profiles/'+manager.localId;
+    assert.ok((await request(target+'/name','PUT','Admin 2',fourth.idToken)).ok,'PIC edits own Admin');
+    for(const change of [{active:false},{role:'picadmin'},{toko:1},{storeKey:'shop1'},{email:'changed@example.test'},{adminStore:'shop1'}])
+      assert.ok(!(await request(target,'PATCH',change,fourth.idToken)).ok);
+    const scope={picUid:fourth.localId,previousEmail:manager.email};
+    assert.equal((await deleteThroughApi(manager,manager.localId,null,scope)).code,403);
+    const temp=await call('signUp',{email:ns+'tmp@example.test',password:crypto.randomBytes(16).toString('hex'),returnSecureToken:true});
+    accounts.push(temp);
+    const tmpPath='profiles/'+temp.localId;
+    const tmpScope={...scope,previousEmail:temp.email};
+    for(const [role,active,store] of [['admin',false,2],['admin',true,1],['picadmin',true,2],['admin',true,2]]){
+      const key='shop'+store;
+      await request(tmpPath,'PUT',{role,active,toko:store,email:temp.email,...(active?{storeKey:key}:{}),
+        ...(role==='admin'&&active?{adminStore:key}:{})},'owner');
+      if(role==='admin'&&active&&store===2) break;
+      assert.ok(!(await request(tmpPath+'/name','PUT','Blocked',fourth.idToken)).ok);
+      assert.equal((await deleteThroughApi(fourth,temp.localId,null,tmpScope)).code,403);
+    }
+    const deletion=await deleteThroughApi(fourth,temp.localId,null,tmpScope);
+    assert.equal(deletion.code,200,deletion.body?.error);
+    accounts.splice(accounts.indexOf(temp),1);
+    assert.equal(await (await request(tmpPath,'GET',undefined,'owner')).json(),null);
+    const reused=await call('signUp',{email:temp.email,password:crypto.randomBytes(16).toString('hex'),returnSecureToken:true});
+    accounts.push(reused);
+    assert.notEqual(reused.localId,temp.localId);
+    console.log('PASS: PIC restricted to active local Admin, Auth and profile deletion, email reuse');
     console.log('PASS: store roles, approval and isolation');
     const edit = {previousEmail: fourth.email, email:ns+'edited@example.test'};
     assert.equal((await deleteThroughApi(manager,fourth.localId,edit)).code,403);
@@ -131,7 +173,7 @@ async function call(action, payload) {
     console.log('PASS: staff email updated, login with new email, UID and name preserved');
     for (const account of [fourth, manager]) {
       const staff = 'profiles/'+account.localId;
-      const moved = {role:account === fourth ? 'admin' : 'picadmin',toko:1,storeKey:'shop1'};
+      const moved = {role:account === fourth ? 'admin' : 'picadmin',toko:1,storeKey:'shop1',adminStore:account===fourth?'shop1':null};
       for (const actor of [manager,fourth]) {
         assert.ok(!(await request(staff,'PATCH',moved,actor.idToken)).ok);
         assert.ok(!(await request(staff,'PUT',{deleted:true},actor.idToken)).ok);
@@ -147,7 +189,7 @@ async function call(action, payload) {
         assert.ok(!(await request(staff,'PUT',{email:account.email,active:false,role:'admin',toko:1},account.idToken)).ok);
       }
     }
-    console.log('PASS: only superadmin edits or removes staff, previous store blocked');
+    console.log('PASS: only superadmin reassigns roles or stores, previous store blocked');
     assert.equal((await deleteThroughApi(owner,owner.localId)).code,409);
     for (const account of [fourth,manager]) {
       assert.equal((await deleteThroughApi(account,account.localId)).code,403);
@@ -162,6 +204,6 @@ async function call(action, payload) {
     console.log('PASS: deleted both staff profiles and Auth accounts, emails reusable');
   } finally {
     for(const account of accounts) await call('delete',{idToken:account.idToken});
-    for (const branch of ['superadmins','profiles','toko']) await request(branch,'DELETE',undefined,'owner');
+    for (const branch of ['superadmins','profiles','toko','masterToko','transfer_barang']) await request(branch,'DELETE',undefined,'owner');
   }
 })().catch(e=>{console.error(e.message);process.exitCode=1});

@@ -9,8 +9,8 @@ Aplikasi web untuk mengelola stok, penjualan, dan akses pengguna di 12 toko Mila
 | Peran | Yang dapat dilakukan |
 | --- | --- |
 | Superadmin | Membuka dashboard pusat dan toko, mengelola data master, stok, pembelian, transfer, laporan, serta akun staf. |
-| PIC Admin | Mencatat penjualan dan melihat riwayat penjualan toko yang ditugaskan. |
-| Admin | Memeriksa laporan penjualan dan menyetujui transaksi yang diajukan pengguna lain di toko yang ditugaskan. |
+| PIC Admin | Akses yang sama dengan Admin, serta melihat, mengedit nama dan menghapus Admin aktif di toko sendiri melalui User Management. |
+| Admin | Hanya melihat dashboard, laporan penjualan, retur/refund, stok opname, summary transfer dan Transfer Gudang toko sendiri. |
 
 Saat mendaftar, **PIC Admin** dan **Admin** memilih nama toko. Profil muncul di **User Management** dengan status **Menunggu**. Superadmin memeriksa peran dan toko sebelum memilih **Setujui**. Setelah disetujui, staf dapat masuk dengan email dan kata sandi yang sama di perangkat lain.
 

@@ -63,15 +63,29 @@ async function handle(req, res, operation) {
     if (!token) fail(401,"Masuk ulang sebelum mengelola akun staf.");
     const uid = req.body?.uid;
     if (typeof uid !== "string" || !/^[a-zA-Z0-9_-]{8,128}$/.test(uid)) fail(400,"UID tidak valid.");
-    // Firebase enforces the caller's ID token. Only slot holders can list profiles.
+    // Both checks use the caller's ID token. Only slot holders can list all profiles.
     const base = database + "/profiles";
     const url = base + "/" + uid + ".json?auth=" + encodeURIComponent(token);
     const permission = await fetch(base + ".json?shallow=true&auth=" + encodeURIComponent(token));
-    if (!permission.ok) fail(403,"Hanya Superadmin dapat mengelola akun.");
+    const pic = !permission.ok;
     await permission.body.cancel();
+    if (pic) {
+      const actor = req.body?.picUid;
+      if (operation !== "delete" || typeof actor !== "string" ||
+          !/^[a-zA-Z0-9_-]{8,128}$/.test(actor) || actor === uid)
+        fail(403,"Tidak memiliki akses ke akun ini.");
+      const check = await fetch(base+"/"+actor+".json?auth="+encodeURIComponent(token));
+      const profile = check.ok && await check.json();
+      // A non-superadmin can only read a PIC profile if it is their own.
+      if (profile?.role !== "picadmin" || profile.active !== true || !profile.storeKey)
+        fail(403,"Hanya PIC Admin aktif yang dapat menghapus Admin tokonya.");
+    }
     const current = await fetch(url,{headers:{"X-Firebase-ETag":"true"}});
     if (!current.ok) fail(403,"Profil tidak dapat diperiksa.");
     const row = await current.json();
+    // The scoped profile read and conditional lock both enforce the same store.
+    if (pic && (row?.role !== "admin" || row.active !== true || row.pendingEmail ||
+        row.email !== req.body.previousEmail)) fail(403,"Admin tidak tersedia di toko Anda.");
     if (!row || (!row.deleted && !["admin","picadmin"].includes(row.role)) || row.role === "superadmin")
       fail(409,"Target harus akun staf.");
     const access = await accessToken();
@@ -93,7 +107,7 @@ async function handle(req, res, operation) {
     if (operation !== "delete" || row.pendingEmail) fail(409,"Selesaikan perubahan email lebih dahulu.");
     if (!row.deleted) {
       const lock = await fetch(url,{method:"PUT", headers:{"if-match":current.headers.get("etag"),
-        "Content-Type":"application/json"},body:JSON.stringify({deleted:true})});
+        "Content-Type":"application/json"},body:JSON.stringify(pic ? {deleted:true,removedBy:req.body.picUid} : {deleted:true})});
       if (!lock.ok) fail(409,"Profil berubah. Periksa kembali akun yang dipilih.");
     }
     const result = await fetch("https://identitytoolkit.googleapis.com/v1/projects/" + project + "/accounts:delete", {

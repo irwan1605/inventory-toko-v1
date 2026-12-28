@@ -15,7 +15,28 @@ jest.doMock("./lib/inventory", () => ({
 jest.doMock("./services/FirebaseService", () => ({ listenMasterToko: () => () => {} }));
 jest.doMock("firebase/database", () => ({
   ref: (_, path) => path,
+  query:(path,key,value)=>[path,key,value].join("/"),
+  orderByChild:key=>key, equalTo:value=>value,
   onValue(path, cb) {
+    const base={toko:2,storeKey:"2",role:"admin",active:true};
+    const scoped={
+      "profiles/adminStore/2":{
+        mine:{...base,name:"Admin Cabang",email:"own@example.test"},
+        blocked:{...base,name:"Admin Menunggu",active:false},
+        other:{...base,name:"Admin Luar",storeKey:"1",toko:1},
+        pic:{...base,name:"PIC Lain",role:"picadmin"}
+      },
+      "toko/CIBINONG/transaksi":{},
+      "toko/2/transaksi":{
+        sale:{invoice:"INV-LOCAL",toko:"CIBINONG",items:[{namaBarang:"Ponsel",qty:1}],payment:{grandTotal:500}},
+        refund:{NO_INVOICE:"REF-LOCAL",NAMA_TOKO:"CIBINONG",PAYMENT_METODE:"REFUND",QTY:1,NAMA_BARANG:"Case"},
+        count:{NO_INVOICE:"OPN-LOCAL",NAMA_TOKO:"CIBINONG",PAYMENT_METODE:"STOK OPNAME",QTY:1},
+        outside:{invoice:"INV-OUTSIDE",toko:"PITARA",items:[{namaBarang:"Ponsel",qty:1}]}
+      },
+      "transfer_barang/tokoPengirim/CIBINONG":{out:{noDo:"DO-OUT",tokoPengirim:"CIBINONG",ke:"PITARA",qty:2,status:"Approved"}},
+      "transfer_barang/ke/CIBINONG":{in:{noDo:"DO-IN",tokoPengirim:"BENGKEL",ke:"CIBINONG",qty:1,status:"Pending"}}
+    };
+    if(scoped[path]){cb({val:()=>scoped[path]});return jest.fn();}
     expect(path).toBe("profiles");
     cb({ val: () => ({ owner: profile }) });
     return () => {};
@@ -23,11 +44,48 @@ jest.doMock("firebase/database", () => ({
 }));
 // Exercise actual router, guards and user table, isolating page-specific data sources.
 for (const [, path] of code.matchAll(/from "(\.\/pages\/[^"]+)"/g)) {
-  if (path !== "./pages/UserManagement") jest.doMock(path, () => () => <div data-testid="page">{path}</div>);
+  if (!["./pages/UserManagement","./pages/StoreWorkspace"].includes(path)) jest.doMock(path, () => () => <div data-testid="page">{path}</div>);
 }
 jest.doMock("./components/Navbar", () => () => null);
 jest.doMock("./services/FirebaseCache", () => ({}));
 const App = require("./App").default;
+const staff=role=>({role,uid:"staff",username:"staff@example.test",toko:2,storeKey:"2"});
+test.each(["admin","picadmin"])("%s hanya melihat halaman dan data toko sendiri",role=>{
+  window.history.replaceState({}, "", "/toko/1");
+  render(<App/>);
+  act(()=>notify(staff(role)));
+  expect(window.location.pathname).toBe("/toko/2");
+  const nav=within(screen.getByRole("navigation",{name:"Menu toko"}));
+  expect(nav.getAllByRole("link")).toHaveLength(role==="admin"?6:7);
+  for(const [name,expected] of [["Laporan Penjualan","INV-LOCAL"],["Laporan Retur/Refund","REF-LOCAL"],
+    ["Laporan Stok Opname","OPN-LOCAL"],["Summary Transfer Barang","Masuk"],["Transfer Gudang","DO-OUT"]]){
+    fireEvent.click(nav.getByRole("link",{name}));
+    expect(screen.getByText(expected)).toBeVisible();
+    expect(screen.queryByText("INV-OUTSIDE")).toBeNull();
+    expect(screen.queryByText("Setujui")).toBeNull();
+  }
+  expect(screen.getByText("DO-IN")).toBeVisible();
+  if(role==="picadmin"){
+    fireEvent.click(nav.getByRole("link",{name:"User Management"}));
+    expect(screen.getByText("Admin Cabang")).toBeVisible();
+    expect(screen.queryByText(/Admin Menunggu|Admin Luar|PIC Lain/)).toBeNull();
+    expect(screen.getByText("Hapus")).toBeVisible();
+    fireEvent.click(screen.getByText("Edit"));
+    expect(screen.getByLabelText("Nama user")).toHaveValue("Admin Cabang");
+    act(()=>notify(staff("admin")));
+    expect(window.location.pathname).toBe("/toko/2");
+    expect(screen.queryByText("Admin Cabang")).toBeNull();
+  }else expect(nav.queryByText("User Management")).toBeNull();
+});
+
+test.each(["/user-management","/dashboard","/master-barang","/toko/2/penjualan","/finance-report"])(
+  "Admin ditolak di URL %s",path=>{
+    window.history.replaceState({}, "", path);
+    render(<App/>);
+    act(()=>notify(staff("admin")));
+    expect(window.location.pathname).toBe("/toko/2");
+    expect(screen.queryByTestId("page")).toBeNull();
+  });
 const paths = [...code.matchAll(/path="(\/[^"]+)"/g)].map(match => match[1])
   .filter(path => path !== "/register").map(path => path.replace(/:(id|tokoId)/g,"2"));
 
