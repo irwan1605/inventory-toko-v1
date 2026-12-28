@@ -1,3 +1,4 @@
+import { stageImei } from "./imeiStock";
 import { legacyHistory } from "./storeHistory";
 import { get, push, ref, runTransaction, update } from "firebase/database";
 import { buildFinalNonImeiStock } from "../features/FiturPenjualan/nonImeiStock/buildFinalNonImeiStock";
@@ -63,10 +64,11 @@ export async function commitStoreSale(db, sale) {
         PAYMENT_METODE:"PENJUALAN", STATUS:"Approved"
       };
       if (imei) {
-        const path = "detail_stock/"+imei+"/";
-        for(const [field,value] of Object.entries({READY_RESALE:false,IS_REFUND:false,
-          LAST_ACTION:"PENJUALAN",PAYMENT_METODE:"PENJUALAN",sold:true,status:"SOLD",
-          STATUS:"SOLD",updatedAt:createdAt,SOLD_BY:sale.invoice})) mirror[path+field]=value;
+        stageImei(mirror, {imei, toko:sale.toko, brand:item.namaBrand, barang:item.namaBarang,
+          action:"PENJUALAN", invoice:sale.invoice, refund:false, time:createdAt});
+        const unit = (await get(ref(db,"inventory/"+sale.toko+"/"+imei))).val();
+        if (unit?.TRANSFER_ID || unit?.LOCK_TRANSFER || unit?.STATUS === "RESERVED")
+          throw new Error("IMEI sedang ditransfer: "+imei);
         mirror["imei_refund_lock/"+imei]=null;
         mirror["imeiAuditLog/"+key]={imei,aksi:"SALE",toko:sale.toko,tokoId:sale.tokoId,invoice:sale.invoice,user:sale.createdBy || "",time:createdAt};
       }

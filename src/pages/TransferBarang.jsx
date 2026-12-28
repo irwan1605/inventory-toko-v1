@@ -1,3 +1,4 @@
+import { stageImei } from "../services/imeiStock";
 import { catalogOptions } from "../utils/catalogOptions";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -2716,71 +2717,15 @@ Barang hanya bisa ditransfer dari stok toko sendiri.`
             ? item.imeis.length
             : Number(item.qty || 0);
 
-        await update(transferRef, {
-          ...item,
-          qty: safeQty, // ✅ SAFE ENGINE V3
-          id: transferId,
-          status: "Pending",
-          createdAt: Date.now(),
-        });
-
-        // ======================================
-        // LOCK IMEI
-        // ======================================
+        const writes = {["transfer_barang/"+transferId]: {
+          ...item, qty:safeQty, id:transferId, status:"Pending", createdAt:Date.now()
+        }};
         for (const imei of item.imeis || []) {
-          const invRef = ref(db, `inventory/${item.tokoPengirim}/${imei}`);
-
-          // ===============================
-          // VALIDASI NON IMEI (WAJIB SESUAI STOK TOKO)
-          // ===============================
-          if (!Array.isArray(item.imeis) || item.imeis.length === 0) {
-            const stokTokoIni = inventoryAccessories.find(
-              (i) =>
-                i.toko.toUpperCase() === item.tokoPengirim.toUpperCase() &&
-                i.namaBrand.toUpperCase() === item.brand.toUpperCase() &&
-                i.namaBarang.toUpperCase() === item.barang.toUpperCase()
-            );
-
-            const stokReal = stokTokoIni
-              ? Number(stokTokoIni.qty || 0)
-              : getSafeStokNonImei(item); // 🔥 fallback aman
-
-            if (stokReal <= 0) {
-              alert(
-                `❌ Barang ${item.barang} tidak tersedia di toko ${item.tokoPengirim}`
-              );
-              return;
-            }
-
-            if (Number(item.qty) > stokReal) {
-              alert(
-                `❌ Qty melebihi stok toko ${item.tokoPengirim}\n` +
-                  `Stok tersedia: ${stokReal}`
-              );
-              return;
-            }
-          }
-
-          // ✅ FIX AUTO UNLOCK (REFUND / OLD TRANSFER)
-          await update(invRef, {
-            TRANSFER_ID: null,
-            LOCK_TRANSFER: false,
-          });
-
-          // LOCK BARU
-          await lockImeiTransfer({
-            imei,
-            transferId,
-            tokoAsal: item.tokoPengirim,
-          });
-
-          // UPDATE STATUS OUT
-          await update(invRef, {
-            STATUS: "OUT",
-            TRANSFER_ID: transferId,
-            UPDATED_AT: Date.now(),
-          });
+          await lockImeiTransfer({imei, transferId, tokoAsal:item.tokoPengirim});
+          stageImei(writes, {imei, toko:item.tokoPengirim, brand:item.brand, barang:item.barang,
+            action:"PENDING", transferId, refund:!!item.REFUND_IMEIS?.includes(imei)});
         }
+        await update(ref(db), writes);
       }
 
       alert("✅ Transfer masuk tabel & siap di-approve");

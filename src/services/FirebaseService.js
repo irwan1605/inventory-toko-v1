@@ -1,3 +1,4 @@
+import { stageImei } from "./imeiStock";
 import { readStoreHistory } from "./storeHistory";
 import { buildFinalNonImeiStock as senderStockQty } from "../utils/FungsiTransferBarang/buildFinalNonImeiStock";
 /**
@@ -1989,7 +1990,15 @@ export const addTransaksi = async (tokoId, data) => {
   }
 
   const refPath = ref(db, `toko/${tokoFix}/transaksi`);
-  return push(refPath, data);
+  const action = data.PAYMENT_METODE;
+  if (!data.IMEI || data.IMEI === "NON-IMEI" || !["PEMBELIAN","REFUND"].includes(action))
+    return push(refPath, data);
+  const entry = push(refPath);
+  const writes = {["toko/"+tokoFix+"/transaksi/"+entry.key]:data};
+  stageImei(writes, {imei:data.IMEI, toko:data.NAMA_TOKO, brand:data.NAMA_BRAND,
+    barang:data.NAMA_BARANG, action, refund:action === "REFUND"});
+  await update(ref(db), writes);
+  return entry;
 };
 
 // =======================
@@ -2823,6 +2832,8 @@ export const approveTransferFINAL = async ({ transfer }) => {
         transfer.IS_RETUR === true ||
         transfer.IS_RETUR_TRANSFER === true ||
         returImeiSet.has(normalizedTransferImei);
+      stageImei(changes, {imei, toko:ke, from:tokoPengirim, brand, barang,
+        action:"TRANSFER_MASUK", refund:isRefundTransfer, time:approvedAt});
       const transferSource = isRefundTransfer
         ? "REFUND"
         : isReturTransfer
@@ -3087,10 +3098,8 @@ export const rejectTransferFINAL = async ({ transfer }) => {
   const changes = { [path + "/status"]: "Rejected", [path + "/rejectedAt"]: Date.now() };
   // Pending transfers have no stock movement yet. Only release their IMEI reservations.
   for (const imei of transfer.imeis || []) {
-    const base = "inventory/" + transfer.tokoPengirim + "/" + imei;
-    changes[base + "/STATUS"] = "AVAILABLE";
-    changes[base + "/TRANSFER_ID"] = null;
-    changes[base + "/UPDATED_AT"] = Date.now();
+    stageImei(changes, {imei, toko:transfer.tokoPengirim, brand:transfer.brand,
+      barang:transfer.barang, action:"REJECT", refund:!!transfer.REFUND_IMEIS?.includes(imei)});
   }
   await finishTransfer(transfer.id, changes);
   return true;
