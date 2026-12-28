@@ -679,7 +679,7 @@ export default function InventoryReport() {
     <div className="min-h-screen bg-gradient-to-br from-slate-900 to-slate-800 p-6 text-white">
       <div className="max-w-7xl mx-auto">
         <h1 className="text-3xl font-bold mb-6">
-          INVENTORY REPORT — MILA PHONE
+          INVENTORY REPORT — SENTOSA
         </h1>
         <div className="mb-6">
           <input

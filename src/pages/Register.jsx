@@ -61,7 +61,7 @@ export default function Register({ register, local = false, watchAvailability })
     <main className="min-h-screen flex items-center justify-center bg-white p-4">
       <div className="w-full max-w-md">
         <section className="bg-white rounded-2xl shadow-xl p-6">
-          <img src="/logoMMT.png" alt="Mila Phone" className="mx-auto h-12 w-12 object-contain" />
+          <img src="/logoMMT.png" alt="SENTOSA" className="mx-auto h-12 w-12 object-contain" />
           <h1 className="text-center mt-3 text-2xl font-bold text-slate-800">Daftar Akun</h1>
           <p className="mb-6 text-center text-slate-500 text-sm">{local ? "Inventory Pusat · Lokal" : "Inventory Pusat"}</p>
           <form onSubmit={submit} className="space-y-4">

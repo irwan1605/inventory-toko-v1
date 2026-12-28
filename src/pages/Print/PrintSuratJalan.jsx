@@ -121,7 +121,7 @@ export default function PrintSuratJalan() {
         <div className="text-center border-b pb-2 mb-2">
           <img src="/logoMMT.png" alt="MMT" className="h-10 mx-auto mb-1" />
           <h1 className="text-[11px] font-bold">
-            PT. MILA MEDIA TELEKOMUNIKASI
+          SENTOSA
           </h1>
           <p className="text-[9px]">SURAT JALAN</p>
           <p className="text-[9px]">No: {data.noSuratJalan}</p>

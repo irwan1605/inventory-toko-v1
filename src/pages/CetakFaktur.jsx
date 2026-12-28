@@ -8,7 +8,7 @@ const LOGO_PATH = "./logoMMT.jpg";
 
 // Default company profile — edit as needed
 const COMPANY = {
-  name: "PT. MILA MEDIA TELEKOMUNIKASI",
+  name: "SENTOSA",
   address: "Jl. Raya Cibinong No. 18, Bogor",
   phone: "0812-1234-5678",
   email: "admin@milagroup.com",

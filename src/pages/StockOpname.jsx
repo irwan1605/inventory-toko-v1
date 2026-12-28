@@ -965,7 +965,7 @@ export default function StockOpname() {
 
       <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
         <h2 className="text-xl font-bold text-blue-700">
-          Stok Opname & Inventory Management Mila Phone
+          Stok Opname & Inventory Management SENTOSA
         </h2>
 
         {/* ====================================== */}

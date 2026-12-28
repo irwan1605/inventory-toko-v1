@@ -103,7 +103,7 @@ export default function MasterTokoCard() {
         <div>
           <h2 className="text-xl font-bold text-slate-800">MASTER TOKO</h2>
           <p className="text-sm text-slate-500">
-            Daftar Nama Toko Mila Phone
+            Daftar Nama Toko SENTOSA
           </p>
         </div>
       </div>

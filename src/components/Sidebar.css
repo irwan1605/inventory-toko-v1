@@ -6,7 +6,7 @@
 .sidebar-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.35);
+  background: rgba(6, 51, 155, 0.35);
   backdrop-filter: blur(2px);
   opacity: 0;
   pointer-events: none;
@@ -35,7 +35,7 @@
   margin: 16px auto 8px;
   width: 72%;
   max-width: 172px;
-  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.35));
+  filter: drop-shadow(0 6px 16px rgba(231, 224, 224, 0.35));
 }
 
 /* Tombol hamburger */
@@ -85,22 +85,22 @@ aside nav button:hover {
   color: #ffffff;
 }
 aside nav .active {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(171, 186, 183, 0.12);
 }
 
 .inventory-menu { padding:0 12px; font-size:14px; font-weight:500; }
 .inventory-menu a,.inventory-menu button,.menu-exit { display:flex; align-items:center; width:100%; gap:12px; padding:11px 12px; border-radius:9px; margin:3px 0; color:#d2def4; }
 .inventory-menu svg { flex:none; }
 .inventory-menu button[aria-expanded=true] svg:last-child { transform:rotate(180deg); }
-.inventory-menu .menu-children { margin:3px 0 8px 21px; border-left:1px solid #334467; padding-left:9px; }
+.inventory-menu .menu-children { margin:3px 0 8px 21px; border-left:1px solid #37cf2f; padding-left:9px; }
 .inventory-menu .menu-children a { padding:8px 10px; font-size:13px; }
-.inventory-menu a:hover,.inventory-menu button:hover,.inventory-menu .current-group,.menu-exit:hover { background:#233454; color:white; }
+.inventory-menu a:hover,.inventory-menu button:hover,.inventory-menu .current-group,.menu-exit:hover { background:#2a08a5; color:white; }
 .inventory-menu a[aria-current=page] { background:#4057ce; color:white; font-weight:600; }
 .inventory-menu .highlight-search { box-shadow:inset 3px 0 #7dd3fc; }
-.menu-exit { border-top:1px solid #334467; font-size:14px; }
+.menu-exit { border-top:1px solid #c4cbd9; font-size:14px; }
 .inventory-toolbar { padding:12px 20px; background:white; border-bottom:1px solid #dfe6f0; color:#334155; }
 .inventory-toolbar .toolbar-tools { margin-left:auto; }
-.inventory-toolbar .toolbar-chat,.inventory-toolbar .toolbar-account,.inventory-toolbar .toolbar-exit { display:inline-flex; align-items:center; gap:5px; padding:8px 10px; border-radius:8px; font-size:13px; font-weight:600; color:#334155; background:#f1f5fa; }
+.inventory-toolbar .toolbar-chat,.inventory-toolbar .toolbar-account,.inventory-toolbar .toolbar-exit { display:inline-flex; align-items:center; gap:5px; padding:8px 10px; border-radius:8px; font-size:13px; font-weight:600; color:#9ab9e4; background:#f1f5fa; }
 .inventory-toolbar .toolbar-chat { color:#07684b; background:#e1f8ee; }
 .inventory-toolbar .toolbar-exit { color:#ae3447; background:#fff0f2; }
 .inventory-toolbar .toolbar-tools button:hover { filter:brightness(.94); }

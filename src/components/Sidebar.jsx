@@ -256,8 +256,8 @@ const Sidebar = ({ role, toko, onLogout }) => {
   const sidebarBody = (
     <>
       <div className="px-5 py-5 border-b border-white/10 mb-3">
-        <img src="/logoMMT.png" alt="Mila Phone" className="w-32 h-12 object-contain object-left" />
-        <p className="mt-2 text-xs text-blue-200">{TOKO_LABELS[picTokoId] || "PT. Mila Media Telekomunikasi"}</p>
+        <img src="/logoMMT.png" alt="SENTOSA" className="w-32 h-12 object-contain object-left" />
+        <p className="mt-2 text-xs text-blue-200">{TOKO_LABELS[picTokoId] || "SENTOSA"}</p>
       </div>
       <nav aria-label="Menu utama">
         {(isSuper || role==="picadmin") ? <Menu stores={visibleTokoIds} role={role} onChoose={()=>setMobileOpen(false)}/> : (
@@ -381,7 +381,7 @@ const Sidebar = ({ role, toko, onLogout }) => {
         <button aria-label="Buka menu" className="hamburger-btn" onClick={()=>setMobileOpen(true)}>
           <span className="hamburger-bar"/><span className="hamburger-bar"/><span className="hamburger-bar"/>
         </button>
-        <span className="font-semibold">Mila Phone</span>
+        <span className="font-semibold">SENTOSA</span>
       </div>
       {mobileOpen && <>
       {/* OVERLAY (Mobile) */}

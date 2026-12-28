@@ -276,7 +276,7 @@ export default function Invoice() {
             <div className="flex justify-between items-center border-b pb-4 mb-4">
               <div>
                 <img src="/logoMMT.png" alt="logo" className="h-16" />
-                <h2 className="font-bold text-lg mt-2">PT. Mila Media Telekomunikasi</h2>
+                <h2 className="font-bold text-lg mt-2">SENTOSA</h2>
               </div>
 
               <div className="text-right">
