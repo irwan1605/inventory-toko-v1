@@ -1,0 +1,51 @@
+const assert=require("node:assert/strict");
+module.exports=async({fourth,manager,request,root,ns})=>{
+  const admin=(path,body)=>request(path,"PUT",body,"owner");
+  const read=async path=>(await request(path,"GET",undefined,"owner")).json();
+  const source="CIBINONG",dest="PITARA",ledger="toko/shop2/transaksi";
+  await admin("masterToko",{shop2:{nama:source},shop1:{nama:dest}});
+  const product={NAMA_TOKO:source,NAMA_BARANG:"ITEM",NAMA_BRAND:"TEST",STATUS:"Approved",PAYMENT_METODE:"PEMBELIAN",createdAt:1};
+  await admin(ledger+"/stock",{...product,QTY:6});
+  await admin(ledger+"/imei",{...product,QTY:1,IMEI:"123456789012345"});
+  const db=async(path,method="GET",body,etag)=>{
+    const response=await fetch(root+path+".json?ns="+ns,{method,headers:{Authorization:"Bearer owner","Content-Type":"application/json",...(method==="GET"?{"X-Firebase-ETag":"true"}:{}),...(etag?{"if-match":etag}:{})},body:JSON.stringify(body)});
+    const value=await response.json();
+    assert.ok(response.ok,JSON.stringify(value));
+    return {value,etag:response.headers.get("etag")};
+  };
+  const {transact}=require("../api/store-action");
+  const actor=async uid=>({...await read("profiles/"+uid),uid});
+  const a=await actor(fourth.localId),b=await actor(manager.localId);
+  const run=(who,op,data)=>transact(db,who,op,data);
+  const item={namaBrand:"TEST",namaBarang:"ITEM",qty:1,hargaAktif:100};
+  const sale={invoice:"FAKTUR-1",toko:source,tokoId:"shop2",items:[item],payment:{grandTotal:100}};
+  await assert.rejects(run(a,"sale",{...sale,toko:dest,tokoId:"shop1"}));
+  await run(a,"sale",sale);
+  await assert.rejects(run(b,"sale",sale));
+  const opname={NAMA_TOKO:source,PAYMENT_METODE:"STOK OPNAME",NAMA_BRAND:"TEST",NAMA_BARANG:"ITEM",QTY:1};
+  const op=await run(b,"add",opname);
+  await run(a,"void",op);
+  await assert.rejects(run(b,"void",op));
+  const f=await run(b,"add",{TIPE:"SETORAN",NAMA_TOKO:source,STATUS:"Pending"});
+  await run(a,"edit",{id:f.id,fields:{STATUS:"Approved"}});
+  await run(b,"delete",f);
+  await assert.rejects(run(a,"delete",{id:"stock"}));
+  const imei="123456789012345";
+  const tf={tokoPengirim:source,ke:dest,qty:1,brand:"TEST",barang:"ITEM",noDo:"DO",noSuratJalan:"SJ"};
+  const target={uid:"receiver",active:true,role:"admin",storeKey:"shop1"};
+  await admin("profiles/receiver",target);
+  for(const [action,imeis] of [["reject",[imei]],["approve",[]],["approve",[imei]]]){
+    await run(a,"transfer",{items:[{...tf,imeis}]});
+    const pending=Object.values(await read("transfer_barang")).find(t=>t.status==="Pending");
+    await assert.rejects(run(b,action,pending));
+    await run(target,action,pending);
+    await assert.rejects(run(target,action,pending));
+  }
+  assert.equal((await read("detail_stock/"+imei)).toko,dest);
+  const entries=Object.values(await read("toko/shop1/transaksi"));
+  assert.equal(entries.filter(t=>t.PAYMENT_METODE==="TRANSFER_MASUK").length,2);
+  await run(target,"sale",{...sale,tokoId:"shop1",toko:dest,items:[{...item,imeiList:[imei]}]});
+  assert.equal((await read("detail_stock/"+imei)).STATUS,"SOLD");
+  await admin("profiles/receiver",null);
+  console.log("PASS: sales, IMEI, stock counts, deposits, transfers, rejection, duplicate and foreign actions");
+};

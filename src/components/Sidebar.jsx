@@ -15,6 +15,7 @@ function Menu({stores,role,onChoose}) {
   const {searchQuery,setSearchQuery} = useGlobalSearch();
   const [expanded,setExpanded] = useState({});
   const q = searchQuery.trim().toLowerCase();
+  const staff = ["admin","picadmin"].includes(role);
   const groups = [
     ["Dashboard Pusat",LayoutDashboard,"/dashboard"],
     ["Dashboard Toko",Store,stores.map(id=>[TOKO_LABELS[id],"/toko/"+id])],
@@ -38,8 +39,8 @@ function Menu({stores,role,onChoose}) {
       ["Keuangan bulanan","/finance-report-monthly"],["Struk penjualan","/struk-penjualan"],
       ["Struk IMEI","/struk-penjualan-imei"]
     ],role!=="superadmin"],
-    ["User Management",Users,"/user-management",role!=="superadmin"]
-  ];
+    ["User Management",Users,"/user-management",role!=="superadmin" && role!=="picadmin"]
+  ].filter(([label])=>!staff || ["Dashboard Toko","Laporan","Transfer Gudang","User Management"].includes(label));
   const matches = label=>label.toLowerCase().includes(q);
   const link = (label,path,Icon)=>(
     <Link key={path} to={path} aria-current={pathname===path ? "page" : undefined}
@@ -239,7 +240,7 @@ const Sidebar = ({ role, toko, onLogout }) => {
     firstFocusable?.focus();
   }, [mobileOpen]);
 
-  const visibleTokoIds = isSuper ? ALL_TOKO_IDS : picTokoId ? [picTokoId] : [];
+  const visibleTokoIds = ["admin","picadmin"].includes(role) ? [Number(toko)] : isSuper ? ALL_TOKO_IDS : picTokoId ? [picTokoId] : [];
 
   const handleLogout = () => {
     try {
@@ -259,7 +260,7 @@ const Sidebar = ({ role, toko, onLogout }) => {
         <p className="mt-2 text-xs text-blue-200">{TOKO_LABELS[picTokoId] || "PT. Mila Media Telekomunikasi"}</p>
       </div>
       <nav aria-label="Menu utama">
-        {isSuper ? <Menu stores={visibleTokoIds} role={role} onChoose={()=>setMobileOpen(false)}/> : (
+        {(isSuper || role==="picadmin") ? <Menu stores={visibleTokoIds} role={role} onChoose={()=>setMobileOpen(false)}/> : (
           <>
             <button
               onClick={() => setShowSubMenuDashboardToko((s) => !s)}

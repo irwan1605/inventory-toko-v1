@@ -1,3 +1,5 @@
+import {storeScope} from "../../services/storeScope";
+import {storeAction} from "../../services/storeAction";
 // src/pages/table/TableTransferBarang.jsx
 import React, { useEffect, useState, useMemo } from "react";
 import { ref, update, push, get } from "firebase/database";
@@ -41,7 +43,7 @@ function TableTransferBarang({ currentRole }) {
   const isSpv = role === "spv" || role === "spv_toko" || role === "supervisor";
 
   // ================= ROLE PIC TOKO =================
-  const isPic =
+  const isPic = !!storeScope() ||
     role === "pic" ||
     role === "pic_toko" ||
     role === "kepala_toko" ||
@@ -75,7 +77,7 @@ function TableTransferBarang({ currentRole }) {
 
   const [soldImeis, setSoldImeis] = useState([]);
 
-  const TOKO_LOGIN = localStorage.getItem("TOKO_LOGIN") || "";
+  const TOKO_LOGIN = storeScope()?.tokoNama || localStorage.getItem("TOKO_LOGIN") || "";
 
   // ================= CEK KEPEMILIKAN IMEI =================
   const isImeiMilikToko = (imei, toko) => {
@@ -224,7 +226,8 @@ function TableTransferBarang({ currentRole }) {
       return;
 
     try {
-      await FirebaseService.rejectTransferFINAL({transfer: r});
+      if(storeScope()) await storeAction("reject",{id:r.id});
+      else await FirebaseService.rejectTransferFINAL({transfer: r});
       alert("✅ Transfer di-Reject, stok kembali ke toko pengirim");
     } catch (err) {
       console.error(err);
@@ -536,7 +539,7 @@ function TableTransferBarang({ currentRole }) {
                 r.status === "Pending";
 
               const canReject =
-                (isSuperAdmin || isSpv || isPic) && r.status === "Pending";
+                (isSuperAdmin || ((isSpv || isPic) && isTokoTujuan)) && r.status === "Pending";
 
               // ✅ TAMBAHAN BARU
               const canPrint =
@@ -600,6 +603,11 @@ function TableTransferBarang({ currentRole }) {
                         disabled={!canApprove}
                         onClick={async () => {
                           if (!canApprove) return;
+                          if(storeScope()){
+                            try {await storeAction("approve",{id:r.id}); alert("Transfer disetujui.");}
+                            catch(e){alert(e.message);}
+                            return;
+                          }
 
                           for (const imei of r.imeis || []) {
                             const found = inventory.find(
@@ -755,6 +763,13 @@ function TableTransferBarang({ currentRole }) {
                         disabled={!canPrint}
                         onClick={async () => {
                           if (!canPrint) return;
+                          if(storeScope()){
+                            try {
+                              const {id}=await storeAction("print",{id:r.id});
+                              navigate("/surat-jalan/"+id);
+                            }catch(e){alert(e.message);}
+                            return;
+                          }
 
                           try {
                             let sjId = r.suratJalanId;

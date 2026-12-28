@@ -22,7 +22,8 @@ import DashboardToko from "./pages/DashboardToko";
 import SalesReport from "./pages/Reports/SalesReport";
 import InventoryReport from "./pages/Reports/InventoryReport";
 import UserManagement from "./pages/UserManagement";
-import StoreWorkspace, { staffPages } from "./pages/StoreWorkspace";
+import StoreAdmins from "./pages/StoreAdmins";
+import { setStoreScope } from "./services/storeScope";
 import Login from "./pages/Login";
 import { db, firebaseError, localMode, emulatorAvailable } from "./lib/firebaseClient";
 import { watchSaleRecovery } from "./services/storeSale";
@@ -92,6 +93,11 @@ function PageContent({children}) {
   return <main key={pathname} className="flex-1 overflow-y-auto p-3 sm:p-5 bg-slate-50">{children}</main>;
 }
 
+function StaffSale({user}) {
+  const {tokoId}=useParams();
+  return tokoId===String(user.toko) ? <StoreSales/> : <Navigate replace to={"/toko/"+user.toko}/>;
+}
+
 function StorePage({ user, children }) {
   const { id, tokoId } = useParams();
   const allowed = getAllowedTokoIdFromUser(user);
@@ -153,7 +159,7 @@ function InventoryApp() {
   const logout = useCallback(async () => {
     if (auth) await signOut();
     clearSession();
-    setUser(null);
+    setStoreScope(null); setUser(null);
   }, []);
   useAutoLogout(logout);
   useEffect(() => {
@@ -164,7 +170,7 @@ function InventoryApp() {
     if (auth) return observeSession(account => {
       if (account || !auth.currentUser) setRestoring(false);
       if (account && !localStorage.getItem("SESSION_EXPIRE")) startSession();
-      setUser(account);
+      setStoreScope(account); setUser(account);
     }, setStatus);
   }, []);
 
@@ -185,7 +191,7 @@ function InventoryApp() {
     else localStorage.removeItem("TOKO_LOGIN");
   }, [user]);
 
-  const handleLogin = (u) => { startSession(); setUser(u); };
+  const handleLogin = (u) => { startSession(); setStoreScope(u); setUser(u); };
   const handleLogout = logout;
 
   if (restoring) return <main role="status" className="min-h-screen grid place-items-center">Memeriksa sesi…</main>;
@@ -218,12 +224,30 @@ function InventoryApp() {
             </section>
           </main>
         ) : ["admin","picadmin"].includes(user?.role) ? (
-          <Routes>
-            {staffPages(user).map(page => <Route key={page.path} path={page.path}
-              element={<StoreWorkspace key={JSON.stringify([user.uid,user.storeKey,user.role,user.toko])}
-                user={user} logout={logout} />} />)}
-            <Route path="*" element={<Navigate to={"/toko/" + user.toko} replace />} />
-          </Routes>
+          <div key={[user.uid,user.role,user.storeKey,user.toko].join(":")} className="flex flex-col lg:flex-row h-screen overflow-hidden">
+            <Sidebar role={user.role} toko={user.toko} onLogout={handleLogout}/>
+            <div className="flex-1 flex flex-col min-w-0 min-h-0">
+              <Navbar user={user} onLogout={handleLogout}/>
+              <PageContent>
+                <Routes>
+                  <Route path={"/toko/"+user.toko} element={<DashboardToko user={user} tokoId={user.toko}/>}/>
+                  <Route path="/toko/:tokoId/penjualan" element={<StaffSale user={user}/>}/>
+                  <Route path="/penjualan" element={<Navigate replace to={"/toko/"+user.toko+"/penjualan"}/>}/>
+                  <Route path="/sales-report" element={<SalesReport/>}/>
+                  <Route path="/laporan-retur" element={<RefundReport/>}/>
+                  <Route path="/inventory-report" element={<InventoryReport/>}/>
+                  <Route path="/stok-opname" element={<StockOpname/>}/>
+                  <Route path="/laporan-summary-transfer" element={<SummaryTransferReport/>}/>
+                  <Route path="/laporan-summary-pembelian" element={<SummaryPembelianReport/>}/>
+                  <Route path="/finance-report" element={<FinanceReport/>}/>
+                  <Route path="/transfer-barang" element={<TransferBarang/>}/>
+                  <Route path="/surat-jalan/:id" element={<PrintSuratJalan/>}/>
+                  {user.role==="picadmin" && <Route path="/user-management" element={<StoreAdmins user={user}/>}/>}
+                  <Route path="*" element={<Navigate to={"/toko/"+user.toko} replace/>}/>
+                </Routes>
+              </PageContent>
+            </div>
+          </div>
         ) : !user ? (
           /* ======================== LOGIN MODE ========================= */
           <Routes>

@@ -1,3 +1,5 @@
+import {listenTokoCached,listenTransferRequestsCached} from "../../services/FirebaseCache";
+import {rowsSnapshot} from "../../services/storeScope";
 import React, { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
@@ -30,7 +32,8 @@ export default function SummaryTransferReport() {
 
   /* ================= LOAD TRANSFER ================= */
   useEffect(() => {
-    return onValue(ref(db, "transfer_barang"), (snap) => {
+    return listenTransferRequestsCached(rows=>{
+      const snap=rowsSnapshot(rows);
       const arr = [];
 
       snap.forEach((c) => {
@@ -59,7 +62,7 @@ export default function SummaryTransferReport() {
 
   /* ================= LOAD INVENTORY (SAMA DENGAN TableTransferBarang.jsx) ================= */
   useEffect(() => {
-    return onValue(ref(db, "toko"), (snap) => {
+    return listenTokoCached( (snap) => {
       const map = {}; // key = imei
 
       snap.forEach((tokoSnap) => {

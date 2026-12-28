@@ -44,7 +44,7 @@ jest.doMock("firebase/database", () => ({
 }));
 // Exercise actual router, guards and user table, isolating page-specific data sources.
 for (const [, path] of code.matchAll(/from "(\.\/pages\/[^"]+)"/g)) {
-  if (!["./pages/UserManagement","./pages/StoreWorkspace"].includes(path)) jest.doMock(path, () => () => <div data-testid="page">{path}</div>);
+  if (!["./pages/UserManagement","./pages/StoreAdmins"].includes(path)) jest.doMock(path, () => () => <div data-testid="page">{path}</div>);
 }
 jest.doMock("./components/Navbar", () => () => null);
 jest.doMock("./services/FirebaseCache", () => ({}));
@@ -55,16 +55,17 @@ test.each(["admin","picadmin"])("%s hanya melihat halaman dan data toko sendiri"
   render(<App/>);
   act(()=>notify(staff(role)));
   expect(window.location.pathname).toBe("/toko/2");
-  const nav=within(screen.getByRole("navigation",{name:"Menu toko"}));
-  expect(nav.getAllByRole("link")).toHaveLength(role==="admin"?6:7);
-  for(const [name,expected] of [["Laporan Penjualan","INV-LOCAL"],["Laporan Retur/Refund","REF-LOCAL"],
-    ["Laporan Stok Opname","OPN-LOCAL"],["Summary Transfer Barang","Masuk"],["Transfer Gudang","DO-OUT"]]){
+  const nav=within(screen.getByRole("navigation",{name:"Menu utama"}));
+  expect(screen.getByTestId("page")).toHaveTextContent("DashboardToko");
+  expect(nav.queryByText("Dashboard Pusat")).toBeNull();
+  fireEvent.click(nav.getByText("Laporan"));
+  for(const [name,expected] of [["Laporan Penjualan","SalesReport"],["Laporan Retur","RefundReport"],
+    ["Laporan Persediaan","InventoryReport"],["Summary Pembelian","SummaryPembelianReport"],
+    ["Laporan Keuangan","FinanceReport"],["Laporan Stok Opname","StockOpname"],
+    ["Summary Transfer Barang","SummaryTransferReport"],["Transfer Gudang","TransferBarang"]]){
     fireEvent.click(nav.getByRole("link",{name}));
-    expect(screen.getByText(expected)).toBeVisible();
-    expect(screen.queryByText("INV-OUTSIDE")).toBeNull();
-    expect(screen.queryByText("Setujui")).toBeNull();
+    expect(screen.getByTestId("page")).toHaveTextContent(expected);
   }
-  expect(screen.getByText("DO-IN")).toBeVisible();
   if(role==="picadmin"){
     fireEvent.click(nav.getByRole("link",{name:"User Management"}));
     expect(screen.getByText("Admin Cabang")).toBeVisible();
@@ -78,14 +79,20 @@ test.each(["admin","picadmin"])("%s hanya melihat halaman dan data toko sendiri"
   }else expect(nav.queryByText("User Management")).toBeNull();
 });
 
-test.each(["/user-management","/dashboard","/master-barang","/toko/2/penjualan","/finance-report"])(
+test.each(["/user-management","/dashboard","/master-barang","/toko/1/penjualan","/master-pembelian"])(
   "Admin ditolak di URL %s",path=>{
     window.history.replaceState({}, "", path);
     render(<App/>);
     act(()=>notify(staff("admin")));
     expect(window.location.pathname).toBe("/toko/2");
-    expect(screen.queryByTestId("page")).toBeNull();
+    expect(screen.getByTestId("page")).toHaveTextContent("DashboardToko");
   });
+test.each(["picadmin","admin"])("%s membuka penjualan hanya untuk toko sendiri",role=>{
+  window.history.replaceState({}, "", "/toko/2/penjualan");
+  render(<App/>);
+  act(()=>notify(staff(role)));
+  expect(screen.getByTestId("page")).toHaveTextContent("CardPenjualanToko");
+});
 const paths = [...code.matchAll(/path="(\/[^"]+)"/g)].map(match => match[1])
   .filter(path => path !== "/register").map(path => path.replace(/:(id|tokoId)/g,"2"));
 

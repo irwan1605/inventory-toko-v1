@@ -1,3 +1,5 @@
+import {storeAction} from "../services/storeAction";
+import {storeScope} from "../services/storeScope";
 import { stageImei } from "../services/imeiStock";
 import { catalogOptions } from "../utils/catalogOptions";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -193,8 +195,8 @@ export default function TransferBarang() {
   }, []);
 
   /* ================= TOKO ================= */
-  const TOKO_LOGIN = localStorage.getItem("TOKO_LOGIN") || "CILANGKAP PUSAT";
-  const TOKO_FROM_INVENTORY = location.state?.toko || TOKO_LOGIN;
+  const TOKO_LOGIN = storeScope()?.tokoNama || localStorage.getItem("TOKO_LOGIN") || "CILANGKAP PUSAT";
+  const TOKO_FROM_INVENTORY = storeScope()?.tokoNama || location.state?.toko || TOKO_LOGIN;
 
   /* ================= FORM ================= */
   const [form, setForm] = useState({
@@ -601,6 +603,7 @@ export default function TransferBarang() {
   }, []);
 
   useEffect(() => {
+    if(storeScope()) return;
     return onValue(ref(db, "stok_toko"), (snap) => {
       const data = snap.val() || {};
       setStokAccessories(data);
@@ -822,7 +825,7 @@ export default function TransferBarang() {
 
   /* ================= ROLE ================= */
   useEffect(() => {
-    const login = JSON.parse(localStorage.getItem("user") || "{}");
+    const login = storeScope() || JSON.parse(localStorage.getItem("user") || "{}");
 
     const roleFromLogin =
       login.role || login.roleDb || login.level || login.tipe || "user";
@@ -2533,6 +2536,7 @@ Barang hanya bisa ditransfer dari stok toko sendiri.`
 
   // ================= AUTO CLEAN LOCK =================
   const cleanOrphanLock = async (imei) => {
+    if(storeScope()) return;
     const invRef = ref(db, `inventory/${form.tokoPengirim}/${imei}`);
 
     const found = getLatestInventoryItem(imei);
@@ -2708,7 +2712,8 @@ Barang hanya bisa ditransfer dari stok toko sendiri.`
       // ==========================================
       // SIMPAN TRANSFER
       // ==========================================
-      for (const item of transferList) {
+      if(storeScope()) await storeAction("transfer",{items:transferList});
+      else for (const item of transferList) {
         const transferRef = push(ref(db, "transfer_barang"));
         const transferId = transferRef.key;
 
@@ -2730,7 +2735,7 @@ Barang hanya bisa ditransfer dari stok toko sendiri.`
 
       alert("✅ Transfer masuk tabel & siap di-approve");
 
-      setForm(initialForm);
+      setForm({...initialForm,tokoPengirim:storeScope()?.tokoNama || form.tokoPengirim});
       setDaftarTransfer([]);
     } catch (err) {
       console.error(err);

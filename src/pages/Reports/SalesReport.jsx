@@ -1,3 +1,4 @@
+import {storeScope} from "../../services/storeScope";
 // src/pages/Reports/SalesReport.jsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -95,13 +96,13 @@ export default function SalesReport() {
   const location = useLocation();
 
   /* ===================== LOGIN LOCK ===================== */
-  const loggedUser = JSON.parse(localStorage.getItem("user") || "{}");
+  const loggedUser = storeScope() || JSON.parse(localStorage.getItem("user") || "{}");
   const myTokoName = loggedUser?.toko
     ? fallbackTokoNames[Number(loggedUser.toko) - 1]
     : null;
 
   const isSuper =
-    loggedUser?.role === "superadmin" || loggedUser?.role === "admin";
+    loggedUser?.role === "superadmin";
 
   useEffect(() => listenAllTransaksiCached(setRawSales), []);
 
@@ -635,12 +636,12 @@ export default function SalesReport() {
         <FaFilter className="text-gray-600" />
       
         <select
-          value={filterToko}
+          value={isSuper?filterToko:myTokoName}
           onChange={(e) => setFilterToko(e.target.value)}
           disabled={!isSuper}
           className="p-2 border rounded"
         >
-          <option value="semua">Semua Toko</option>
+          {isSuper && <option value="semua">Semua Toko</option>}
           {tokoOptions.map((t) => (
             <option key={t} value={t}>
               {t}

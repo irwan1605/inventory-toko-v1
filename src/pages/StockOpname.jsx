@@ -1,3 +1,5 @@
+import {storeAction} from "../services/storeAction";
+import {storeScope} from "../services/storeScope";
 // src/pages/StockOpname.jsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -147,7 +149,7 @@ export default function StockOpname() {
   /* ================== USER ================== */
   const loggedUser = useMemo(() => {
     try {
-      const user = JSON.parse(localStorage.getItem("user") || "{}");
+      const user = storeScope() || JSON.parse(localStorage.getItem("user") || "{}");
       const userLogin = JSON.parse(localStorage.getItem("userLogin") || "{}");
       return { ...userLogin, ...user };
     } catch {
@@ -160,7 +162,7 @@ export default function StockOpname() {
       localStorage.getItem("ROLE_USER") ||
       ""
   ).toLowerCase();
-  const isSuperAdmin = role === "superadmin" || role === "admin";
+  const isSuperAdmin = role === "superadmin";
   const isStoreRole = role.startsWith("pic_toko") || role.startsWith("spv_toko");
 
   const location = useLocation();
@@ -177,7 +179,7 @@ export default function StockOpname() {
 
   const roleTokoId = isStoreRole ? role.replace(/^(pic_toko|spv_toko)/, "") : "";
   const rawTokoLogin =
-    lockedTokoFromNav ||
+    storeScope()?.tokoNama || lockedTokoFromNav ||
     loggedUser?.toko ||
     roleTokoId ||
     localStorage.getItem("TOKO_LOGIN") ||
@@ -857,7 +859,7 @@ export default function StockOpname() {
   };
 
   const handleVoidOpname = async (record) => {
-    if (!isSuperAdmin) return;
+    if (!isSuperAdmin && !storeScope()) return;
 
     if (!window.confirm("Batalkan opname & kembalikan stok?")) return;
 
@@ -876,6 +878,7 @@ export default function StockOpname() {
     const tokoId =
       fallbackTokoNames.findIndex((n) => n === opnameTrx.NAMA_TOKO) + 1;
 
+    if(storeScope()) return storeAction("void",{id:opnameTrx.id});
     const reversePayload = {
       ...opnameTrx,
       id: undefined,
@@ -938,7 +941,7 @@ export default function StockOpname() {
 
     await addTransaksi(tokoId, payload);
 
-    setAllTransaksi((d) => [...d, normalizeRecord(payload)]);
+    if(!storeScope()) setAllTransaksi((d) => [...d, normalizeRecord(payload)]);
     setOpnameMap((m) => ({ ...m, [key]: "" }));
 
     alert("✅ Opname berhasil. Stok sistem = stok fisik.");
@@ -1110,7 +1113,7 @@ export default function StockOpname() {
           allTransaksi={allTransaksi} // ✅ TAMBAH INI
           opnameMap={opnameMap}
           setOpnameMap={setOpnameMap}
-          isSuperAdmin={isSuperAdmin}
+          isSuperAdmin={isSuperAdmin || !!storeScope()}
           onSaveOpname={saveOpnameFor}
           onVoidOpname={handleVoidOpname}
           tableRef={tableRef}

@@ -1,3 +1,4 @@
+import {storeScope,scopedRows,scopedTransfers,scopedDetails,rowsSnapshot} from "./storeScope";
 import { ref, onValue } from "firebase/database";
 import { db } from "../firebase";
 import {
@@ -88,6 +89,7 @@ const stopTransaksiListenerIfIdle = () => {
 };
 
 export function listenPenjualanCached(callback) {
+  if(storeScope()) return scopedRows(db,rows=>callback(selectPenjualanRows(rows)));
   penjualanSubscribers.push(callback);
   callback(penjualanCache);
 
@@ -103,6 +105,7 @@ export function listenPenjualanCached(callback) {
 }
 
 export function listenAllTransaksiCached(callback) {
+  if(storeScope()) return scopedRows(db,callback);
   transaksiSubscribers.push(callback);
 
   callback(transaksiCache);
@@ -123,6 +126,7 @@ let transferUnsub = null;
 // Transfer form dan tabel transfer berada pada layar yang sama. Keduanya
 // berbagi satu listener agar snapshot histori tidak diunduh dua kali.
 export function listenTransferRequestsCached(callback) {
+  if(storeScope()) return scopedTransfers(db,callback);
   transferSubscribers.push(callback);
   callback(transferCache);
 
@@ -169,7 +173,8 @@ const createSharedListener = (listen, emptyValue = []) => {
   };
 };
 
-export const listenPendingTransferRequestsCached = createSharedListener(
+export const listenPendingTransferRequestsCached = cb=>storeScope()?scopedTransfers(db,rows=>cb(rows.filter(r=>r.status==="Pending"))):pending(cb);
+const pending = createSharedListener(
   listenPendingTransferRequests
 );
 export const listenMasterStoreHeadCached = createSharedListener(
@@ -219,6 +224,7 @@ let stockUnsub = null;
 let stockStopTimer = null;
 
 export function listenStockAllCached(callback) {
+  if(storeScope()) return scopedDetails(db,callback);
   stockListeners.push(callback);
   callback(stockCache);
 
@@ -266,6 +272,7 @@ let tokoSubscribers = [];
 let tokoUnsubscribe = null;
 
 export function listenTokoCached(callback) {
+  if(storeScope()) return scopedRows(db,rows=>callback({forEach:visit=>visit({child:()=>rowsSnapshot(rows)})}));
   tokoSubscribers.push(callback);
 
   if (tokoSnapshot) {

@@ -1,3 +1,4 @@
+import {storeScope} from "../../services/storeScope";
 // ================================
 // FinanceReport.jsx — FINAL
 // Realtime Firebase + TIPE: SETORAN
@@ -156,13 +157,13 @@ export default function FinanceReport() {
   const [uploading, setUploading] = useState(false);
   const DEV = process.env.NODE_ENV === "development";
 
-  const loggedUser = JSON.parse(localStorage.getItem("user") || "{}");
+  const loggedUser = storeScope() || JSON.parse(localStorage.getItem("user") || "{}");
   const role = String(loggedUser?.role || "").toLowerCase();
 
   const isSPV = role.startsWith("spv_toko");
-  const isSuper = role === "superadmin" || role === "admin" || isSPV;
+  const isSuper = role === "superadmin" || isSPV;
 
-  const isPicToko = role.startsWith("pic");
+  const isPicToko = !!storeScope() || role.startsWith("pic");
 
   let tokoLogin = "";
 

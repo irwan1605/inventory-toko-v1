@@ -1,3 +1,5 @@
+import {storeAction} from "./storeAction";
+import {storeScope,scopedTransfers} from "./storeScope";
 import { stageImei } from "./imeiStock";
 import { readStoreHistory } from "./storeHistory";
 import { buildFinalNonImeiStock as senderStockQty } from "../utils/FungsiTransferBarang/buildFinalNonImeiStock";
@@ -138,6 +140,7 @@ export const tambahStokSetelahRefund = async ({ toko, items }) => {
 export const listenTransferBarangMasuk = (namaToko, callback) => {
   if (!namaToko) return () => {};
 
+  if(storeScope()) return scopedTransfers(db,rows=>callback(rows.filter(r=>r.ke===storeScope().tokoNama && r.status==="Approved").flatMap(r=>(r.imeis||[]).map(imei=>({imei,namaBarang:r.barang,namaBrand:r.brand,kategoriBarang:r.kategori,toko:r.ke,sumber:"TRANSFER"})))));
   const tfRef = ref(db, "transfer_barang");
 
   const unsub = onValue(tfRef, (snap) => {
@@ -833,6 +836,7 @@ export const listenTransaksiByTokoHemat = (tokoId, options = {}, callback) => {
  * FIX REALTIME + PERMANENT DELETE
  */
 export const deleteTransaksi = async (tokoId, transaksiId) => {
+  if(storeScope()) return storeAction("delete",{id:transaksiId});
   try {
     if (!transaksiId) {
       throw new Error("transaksiId kosong");
@@ -1958,6 +1962,7 @@ export const logStockActivity = async ({
 // UPDATE TRANSAKSI (LOCK BY TOKO)
 // =======================
 export const updateTransaksi = async (tokoId, id, data) => {
+  if(storeScope()) return storeAction("edit",{id,fields:data});
   if (!tokoId || !id) {
     throw new Error("updateTransaksi: tokoId dan id wajib");
   }
@@ -1983,6 +1988,7 @@ export const updateTransaksi = async (tokoId, id, data) => {
  * Returns the generated key.
  */
 export const addTransaksi = async (tokoId, data) => {
+  if(storeScope()) return storeAction("add",data);
   const tokoFix = String(tokoId?.id || tokoId?.tokoId || tokoId || "");
 
   if (!tokoFix || tokoFix === "[object Object]") {

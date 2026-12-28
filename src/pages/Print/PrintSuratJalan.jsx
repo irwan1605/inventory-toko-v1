@@ -1,3 +1,4 @@
+import {listenTokoCached} from "../../services/FirebaseCache";
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { ref, get, onValue } from "firebase/database";
@@ -26,7 +27,7 @@ export default function PrintSuratJalan() {
   }, [data, brandMap]);
 
   useEffect(() => {
-    return onValue(ref(db, "toko"), (snap) => {
+    return listenTokoCached((snap) => {
       const map = {};
 
       snap.forEach((tokoSnap) => {

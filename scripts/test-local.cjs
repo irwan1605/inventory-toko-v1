@@ -108,6 +108,7 @@ async function call(action, payload) {
     assert.ok((await request(path,'PUT',sale,owner.idToken)).ok);
     assert.ok(!(await request(path+'/STATUS','PUT','Approved',fourth.idToken)).ok);
     assert.ok(!(await request(path+'/STATUS','PUT','Approved',manager.idToken)).ok,'no staff approval');
+    await require('./test-store-actions.cjs')({fourth,manager,request,root,ns});
     const lookup=(branch,field,value,actor)=>fetch(root+branch+'.json?'+new URLSearchParams({
       ns,auth:actor.idToken,orderBy:JSON.stringify(field),equalTo:JSON.stringify(value)
     }));

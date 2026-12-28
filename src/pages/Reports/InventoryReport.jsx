@@ -1,3 +1,4 @@
+import {storeScope} from "../../services/storeScope";
 // ======================================================================
 // INVENTORY REPORT — PRO MAX FINAL (FIX 100%)
 // ======================================================================
@@ -63,7 +64,7 @@ export default function InventoryReport() {
   const navigate = useNavigate();
   const loggedUser = useMemo(() => {
     try {
-      const user = JSON.parse(localStorage.getItem("user") || "{}");
+      const user = storeScope() || JSON.parse(localStorage.getItem("user") || "{}");
       const userLogin = JSON.parse(localStorage.getItem("userLogin") || "{}");
       return { ...userLogin, ...user };
     } catch {
@@ -76,7 +77,7 @@ export default function InventoryReport() {
       localStorage.getItem("ROLE_USER") ||
       ""
   ).toLowerCase();
-  const isSuperAdmin = role === "superadmin" || role === "admin";
+  const isSuperAdmin = role === "superadmin";
   const roleTokoId = role.replace(/^(pic_toko|spv_toko)/, "");
   const tokoUserRaw =
     loggedUser?.toko || roleTokoId || localStorage.getItem("TOKO_LOGIN") || "";

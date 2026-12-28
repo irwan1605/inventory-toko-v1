@@ -1,3 +1,5 @@
+import {storeAction} from "../../../services/storeAction";
+import {storeScope} from "../../../services/storeScope";
 // ============================================================
 // CardPenjualanToko.jsx — FINAL FIX 100% (STABIL)
 // SINGLE SOURCE OF TRUTH FORM
@@ -43,7 +45,7 @@ export default function CardPenjualanToko() {
   // ================= USER LOGIN =================
   const userLogin = useMemo(() => {
     try {
-      return JSON.parse(localStorage.getItem("user") || localStorage.getItem("userLogin")) || {};
+      return storeScope() || JSON.parse(localStorage.getItem("user") || localStorage.getItem("userLogin")) || {};
     } catch {
       return {};
     }
@@ -299,7 +301,7 @@ export default function CardPenjualanToko() {
           hargaAktif: Number(item.hargaAktif || 0),
         })),
       };
-      const result = await commitStoreSale(db, transaksi);
+      const result = storeScope()?await storeAction("sale",transaksi):await commitStoreSale(db, transaksi);
       alert(result.detailPending
         ? "Penjualan tersimpan. Detail IMEI dan audit belum tersinkron. Jangan kirim ulang."
         : "Penjualan berhasil");

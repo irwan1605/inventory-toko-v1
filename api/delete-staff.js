@@ -12,7 +12,7 @@ async function accessToken() {
       audience, grantType:"urn:ietf:params:oauth:grant-type:token-exchange",
       requestedTokenType:"urn:ietf:params:oauth:token-type:access_token",
       subjectTokenType:"urn:ietf:params:oauth:token-type:jwt",
-      scope:"https://www.googleapis.com/auth/cloud-platform",
+      scope: "https://www.googleapis.com/auth/cloud-platform",
       subjectToken:await getVercelOidcToken()
     })
   });
@@ -125,3 +125,5 @@ async function handle(req, res, operation) {
 };
 module.exports = (req,res) => handle(req,res,"delete");
 module.exports.updateStaff = (req,res) => handle(req,res,"update");
+
+module.exports.databaseAccess = accessToken;
